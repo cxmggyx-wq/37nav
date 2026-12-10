@@ -25,6 +25,7 @@ import { el } from '../modules/ui-shared.js';
 import {
   loadSyncConfig, saveSyncConfig, generateStrongSyncKey,
   collectFullSnapshot, applyFullSnapshot,
+  getAuthSession, sendEmailOtp, verifyEmailOtp, logoutEmailSession,
   pushToGist, fetchFromGist, restoreFromGistSnapshot,
   pushToCloudflareKv, fetchFromCloudflareKv, restoreFromCloudflareSnapshot,
   pushToCloudflareR2, fetchFromCloudflareR2, restoreFromCloudflareR2,
@@ -617,11 +618,14 @@ function buildAboutTab() {
     )
   );
 
-  // 跨设备私有云同步卡片（支持 Cloudflare R2 / Cloudflare KV / GitHub Gist 三通道）
+  // 跨设备私有云同步卡片（支持邮箱免密登录 + Cloudflare R2 / Cloudflare KV / GitHub Gist）
   const syncCfg = loadSyncConfig();
   let syncProvider = ['r2', 'cf', 'gist'].includes(syncCfg.provider) ? syncCfg.provider : 'r2';
+  let authEmail = '';
+  let authCooldownTimer = null;
+
   const fmtSyncTime = (iso, action) => {
-    if (!iso) return '尚未同步 · 同步码与密钥仅保存在本机浏览器';
+    if (!iso) return '尚未同步 · 登录邮箱即可跨设备免密同步，无需记同步码';
     try {
       const s = new Date(iso).toLocaleString('zh-CN', { hour12: false });
       return `上次${action === 'pull' ? '拉取' : '上传'}：${s}`;
@@ -629,11 +633,85 @@ function buildAboutTab() {
   };
   const syncStatusEl = el('div', { class: 'cloud-sync-status', text: fmtSyncTime(syncCfg.lastSyncAt, syncCfg.lastAction) });
 
-  // Cloudflare R2 & KV 共用个人同步码
+  // 邮箱免密登录模块
+  const authBox = el('div', { class: 'cloud-auth-box' });
+  const emailInput = el('input', {
+    type: 'email',
+    class: 'cloud-sync-input',
+    placeholder: '输入邮箱（如 QQ / 163 / Gmail）免密登录',
+    autocomplete: 'email',
+  });
+  const sendOtpBtn = el('button', { type: 'button', class: 'cloud-sync-gen-btn', text: '发验证码' });
+  const otpInput = el('input', {
+    type: 'text',
+    inputMode: 'numeric',
+    maxLength: 6,
+    class: 'cloud-sync-input',
+    placeholder: '输入 6 位邮箱验证码',
+    autocomplete: 'one-time-code',
+  });
+  const verifyOtpBtn = el('button', { type: 'button', class: 'cloud-sync-gen-btn is-accent', text: '登录' });
+  const authHintEl = el('div', { class: 'cloud-auth-hint', text: '📧 登录后自动绑定专属 R2 / KV 云端空间（30 天免登录），无需同步码' });
+
+  const startCooldown = (sec = 60) => {
+    let left = sec;
+    sendOtpBtn.disabled = true;
+    sendOtpBtn.textContent = `${left}s`;
+    clearInterval(authCooldownTimer);
+    authCooldownTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(authCooldownTimer);
+        authCooldownTimer = null;
+        sendOtpBtn.disabled = false;
+        sendOtpBtn.textContent = '发验证码';
+      } else {
+        sendOtpBtn.textContent = `${left}s`;
+      }
+    }, 1000);
+  };
+
+  sendOtpBtn.onclick = async () => {
+    if (sendOtpBtn.disabled) return;
+    sendOtpBtn.disabled = true;
+    sendOtpBtn.textContent = '发送中…';
+    try {
+      const res = await sendEmailOtp(emailInput.value);
+      toast.success('验证码已发送到你的邮箱，10 分钟内有效');
+      startCooldown(res.cooldown || 60);
+      otpInput.focus();
+    } catch (err) {
+      toast.error(err?.message || '发送验证码失败');
+      sendOtpBtn.disabled = false;
+      sendOtpBtn.textContent = '发验证码';
+    }
+  };
+
+  const doVerifyOtp = async () => {
+    if (verifyOtpBtn.disabled) return;
+    verifyOtpBtn.disabled = true;
+    verifyOtpBtn.textContent = '验证中…';
+    try {
+      const res = await verifyEmailOtp(emailInput.value, otpInput.value);
+      authEmail = res.email || emailInput.value.trim();
+      otpInput.value = '';
+      renderAuthBox();
+      toast.success(`已登录 ${authEmail}，现在可直接云同步 ✓`);
+    } catch (err) {
+      toast.error(err?.message || '验证失败');
+    } finally {
+      verifyOtpBtn.disabled = false;
+      verifyOtpBtn.textContent = '登录';
+    }
+  };
+  verifyOtpBtn.onclick = doVerifyOtp;
+  otpInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doVerifyOtp(); });
+
+  // Cloudflare R2 & KV 共用个人同步码（未登录邮箱时作为备用方式）
   const cfKeyInput = el('input', {
     type: 'password',
     class: 'cloud-sync-input',
-    placeholder: '个人同步码（至少 8 位，建议点右侧生成）',
+    placeholder: '备用：个人同步码（未登录邮箱时可用，至少 8 位）',
     value: syncCfg.cfSyncKey,
     autocomplete: 'off',
     onChange: () => saveSyncConfig({ cfSyncKey: cfKeyInput.value.trim() }),
@@ -672,6 +750,47 @@ function buildAboutTab() {
   const cfKeyRow = el('div', { class: 'cloud-sync-key-row' }, cfKeyInput, cfGenBtn);
   const cfFields = el('div', { class: 'cloud-sync-fields' }, cfKeyRow, r2EndpointInput, cfEndpointInput, r2HintEl);
 
+  const renderAuthBox = () => {
+    authBox.textContent = '';
+    const isCfMode = syncProvider !== 'gist';
+    authBox.style.display = isCfMode ? '' : 'none';
+    cfKeyRow.style.display = authEmail ? 'none' : '';
+    if (!isCfMode) return;
+    if (authEmail) {
+      const logoutBtn = el('button', {
+        type: 'button',
+        class: 'cloud-auth-logout',
+        text: '退出',
+        onClick: async () => {
+          logoutBtn.disabled = true;
+          try {
+            await logoutEmailSession();
+            authEmail = '';
+            renderAuthBox();
+            toast.info('已退出邮箱登录');
+          } catch {
+            toast.error('退出登录失败');
+            logoutBtn.disabled = false;
+          }
+        },
+      });
+      authBox.append(
+        el('div', { class: 'cloud-auth-bar' },
+          el('span', { class: 'cloud-auth-dot' }),
+          el('span', { class: 'cloud-auth-email', text: authEmail, title: authEmail }),
+          logoutBtn
+        ),
+        el('div', { class: 'cloud-auth-hint', text: '✓ 已通过邮箱绑定云端空间，换设备登录同一邮箱即可恢复，无需同步码' })
+      );
+    } else {
+      authBox.append(
+        el('div', { class: 'cloud-sync-key-row' }, emailInput, sendOtpBtn),
+        el('div', { class: 'cloud-sync-key-row' }, otpInput, verifyOtpBtn),
+        authHintEl
+      );
+    }
+  };
+
   // GitHub Gist 字段
   const tokenInput = el('input', {
     type: 'password',
@@ -705,11 +824,22 @@ function buildAboutTab() {
     r2HintEl.style.display = syncProvider === 'r2' ? '' : 'none';
     cfEndpointInput.style.display = syncProvider === 'cf' ? '' : 'none';
     gistFields.style.display = syncProvider === 'gist' ? '' : 'none';
+    renderAuthBox();
   };
   r2TabBtn.onclick = () => switchProvider('r2');
   cfTabBtn.onclick = () => switchProvider('cf');
   gistTabBtn.onclick = () => switchProvider('gist');
   switchProvider(syncProvider);
+
+  // 异步检测线上登录态（不阻塞设置页打开）
+  getAuthSession().then((s) => {
+    if (s.loggedIn && s.email) {
+      authEmail = s.email;
+      renderAuthBox();
+    } else if (s.available && !s.mailConfigured) {
+      authHintEl.textContent = '⚠️ 尚未配置 RESEND_API_KEY 环境变量（配置后即可收验证码免密登录）';
+    }
+  });
 
   const pushBtn = el('button', { type: 'button', class: 'cloud-sync-btn is-primary', text: '⬆ 上传到云端' });
   const pullBtn = el('button', { type: 'button', class: 'cloud-sync-btn', text: '⬇ 从云端恢复' });
@@ -718,14 +848,15 @@ function buildAboutTab() {
     if (pushBtn.disabled) return;
     pushBtn.disabled = true; pullBtn.disabled = true;
     pushBtn.textContent = '上传中…';
+    const useSession = Boolean(authEmail);
     try {
       if (syncProvider === 'r2') {
-        const res = await pushToCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value });
+        const res = await pushToCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value, useSession });
         syncStatusEl.textContent = fmtSyncTime(res.syncedAt, 'push');
         const extra = res.mediaUploaded ? `（含 ${(res.mediaSize / 1048576).toFixed(1)}MB 壁纸媒体）` : '';
         toast.success(`已同步到 Cloudflare R2${extra} ✓`);
       } else if (syncProvider === 'cf') {
-        const res = await pushToCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value });
+        const res = await pushToCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value, useSession });
         syncStatusEl.textContent = fmtSyncTime(res.syncedAt, 'push');
         toast.success('已同步最新配置到 Cloudflare KV ✓');
       } else {
@@ -746,21 +877,22 @@ function buildAboutTab() {
     if (pullBtn.disabled) return;
     pushBtn.disabled = true; pullBtn.disabled = true;
     pullBtn.textContent = '拉取中…';
+    const useSession = Boolean(authEmail);
     try {
       if (syncProvider === 'r2') {
-        const { snapshot, exportedAt, hasMedia, mediaSize } = await fetchFromCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value });
+        const { snapshot, exportedAt, hasMedia, mediaSize } = await fetchFromCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value, useSession });
         const timeLabel = exportedAt ? new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }) : '未知时间';
         const mediaNote = hasMedia ? `（含 ${(mediaSize / 1048576).toFixed(1)}MB 本地壁纸媒体）` : '';
         const ok = await askConfirm(`检测到 Cloudflare R2 云端备份（更新时间：${timeLabel}）${mediaNote}。恢复将覆盖本机当前配置、桌面图标、待办与便签，是否继续？`, {
           title: '从 Cloudflare R2 恢复', confirmLabel: '立即恢复', danger: true,
         });
         if (ok) {
-          await restoreFromCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value, snapshot, hasMedia });
+          await restoreFromCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value, snapshot, hasMedia, useSession });
           toast.success('R2 云端数据已恢复，正在刷新…');
           setTimeout(() => location.reload(), 900);
         }
       } else if (syncProvider === 'cf') {
-        const { snapshot, exportedAt } = await fetchFromCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value });
+        const { snapshot, exportedAt } = await fetchFromCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value, useSession });
         const timeLabel = exportedAt ? new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }) : '未知时间';
         const ok = await askConfirm(`检测到 Cloudflare KV 云端备份（更新时间：${timeLabel}）。恢复将覆盖本机当前配置、桌面图标、待办与便签，是否继续？`, {
           title: '从 Cloudflare KV 恢复', confirmLabel: '立即恢复', danger: true,
@@ -794,6 +926,7 @@ function buildAboutTab() {
   const cloudCard = el('div', { class: 'settings-card cloud-sync-card' },
     sectionTitle('跨设备私有云同步'),
     el('div', { class: 'cloud-sync-tabs' }, r2TabBtn, cfTabBtn, gistTabBtn),
+    authBox,
     cfFields,
     gistFields,
     el('div', { class: 'cloud-sync-actions' }, pushBtn, pullBtn),
