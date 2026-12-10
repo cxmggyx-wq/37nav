@@ -1,25 +1,43 @@
-// 37°NAV — 应用主入口（模块初始化、专注翻页时钟、快捷面板与快捷键）
+// 37°NAV — 极速零阻塞主入口（关键首屏并行秒开 + 非关键模块按需懒加载）
 import './modules/web-shim.js';
 import { initI18n } from './modules/i18n.js';
 import { initBackground } from './modules/background.js';
-import { initShaderBackground } from './modules/shaders.js';
 import { initPreferences } from './modules/preferences.js';
 import { initClock } from './modules/clock.js';
-import { initCalendar } from './modules/calendar.js';
-import { initWeather } from './modules/weather.js';
-import { initQuotes } from './modules/quotes.js';
 import { initSearch } from './modules/search.js';
 import { initRainbowDock } from './modules/rainbow-dock.js';
 import { initAtomLayout } from './modules/atom-layout.js';
 import { initTasks } from './modules/tasks.js';
-import { initZenMode } from './modules/zen.js';
-import { initGlobalTooltip } from './modules/tooltip.js';
-import { initCommandPalette } from './modules/command-palette.js';
+import { Prefs } from './modules/storage.js';
 import { DOM } from './modules/dom.js';
 import { bus } from './modules/event-bus.js';
 import { UI_CONFIG } from './modules/ui-config.js';
 
 let settingsOpen = false;
+let zenInitialized = false;
+let cmdInitialized = false;
+let calendarInitialized = false;
+
+async function ensureZenReady() {
+  if (zenInitialized) return;
+  zenInitialized = true;
+  const { initZenMode } = await import('./modules/zen.js');
+  initZenMode();
+}
+
+async function ensureCommandPaletteReady() {
+  if (cmdInitialized) return;
+  cmdInitialized = true;
+  const { initCommandPalette } = await import('./modules/command-palette.js');
+  initCommandPalette();
+}
+
+async function ensureCalendarReady() {
+  if (calendarInitialized) return;
+  calendarInitialized = true;
+  const { initCalendar } = await import('./modules/calendar.js');
+  await initCalendar();
+}
 
 async function boot() {
   const root = document.documentElement.style;
@@ -28,22 +46,45 @@ async function boot() {
   root.setProperty('--quicklinks-bottom', UI_CONFIG.quicklinksBottom);
   root.setProperty('--sidebar-left', UI_CONFIG.sidebarLeft);
 
+  // 第一阶段：首屏核心 UI 并行极速渲染（不等待外部壁纸/天气/名言网络请求）
   await initI18n();
-  await initBackground();
-  await initShaderBackground();
-  await initPreferences();
   await Promise.all([
+    initPreferences(),
     initClock(),
-    initCalendar(),
-    initWeather(),
-    initQuotes(),
     initSearch(),
     initRainbowDock(),
     initAtomLayout(),
     initTasks(),
   ]);
 
-  requestAnimationFrame(() => requestAnimationFrame(() => document.body?.classList.add('acrylic-loaded')));
+  // 立即点亮首屏，消除壁纸加载期间的长时间黑屏等待
+  requestAnimationFrame(() => document.body?.classList.add('acrylic-loaded'));
+
+  // 第二阶段：背景壁纸、天气、每日一言与可选着色器异步非阻塞挂载
+  void initBackground().catch(() => {});
+  void Prefs.get('shaderBg').then(async (bg) => {
+    if (bg && bg !== 'none') {
+      const { initShaderBackground } = await import('./modules/shaders.js');
+      await initShaderBackground();
+    }
+  }).catch(() => {});
+  void import('./modules/weather.js').then(({ initWeather }) => initWeather()).catch(() => {});
+  void import('./modules/quotes.js').then(({ initQuotes }) => initQuotes()).catch(() => {});
+  void import('./modules/tooltip.js').then(({ initGlobalTooltip }) => initGlobalTooltip()).catch(() => {});
+
+  // 点击日期时懒加载日历弹窗模块（首次点击自动打开）
+  DOM.date?.addEventListener('click', async () => {
+    if (calendarInitialized) return;
+    await ensureCalendarReady();
+    DOM.date?.click();
+  }, { once: true });
+
+  // 点击专注按钮时懒加载专注模式模块
+  DOM.zenModeBtn?.addEventListener('click', async () => {
+    if (zenInitialized) return;
+    await ensureZenReady();
+    DOM.zenModeBtn?.click();
+  }, { once: true });
 
   const openUnifiedSettings = async (initialTab = 'appearance') => {
     if (settingsOpen) return;
@@ -74,13 +115,28 @@ async function boot() {
     syncToolsAria();
   });
 
-  initZenMode();
-  initGlobalTooltip();
-  initCommandPalette();
-
-  document.addEventListener('keydown', (e) => {
+  // 全局快捷键（Ctrl+K 与 ? 按需懒加载命令面板模块）
+  document.addEventListener('keydown', async (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (!cmdInitialized) {
+        e.preventDefault();
+        await ensureCommandPaletteReady();
+        const { openCommandPalette } = await import('./modules/command-palette.js');
+        void openCommandPalette();
+      }
+      return;
+    }
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!cmdInitialized) {
+        e.preventDefault();
+        await ensureCommandPaletteReady();
+        const { openShortcutsModal } = await import('./modules/command-palette.js');
+        openShortcutsModal();
+      }
+      return;
+    }
     if (e.key === '/' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       DOM.searchInput?.focus();

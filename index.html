@@ -16,25 +16,38 @@
   <!-- Critical: dark background on first frame, before external CSS loads -->
   <style>html,body{background:#050814;margin:0;min-height:100vh;overflow:hidden}</style>
 
+  <!-- 预连接壁纸源与主脚本预加载，消除网络瀑布延迟 -->
+  <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
+  <link rel="modulepreload" href="newtab.js">
+
   <!-- 非阻塞异步加载 Web 字体，国内弱网/离线时零阻塞秒开并回退系统字体 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloria+Hallelujah&family=Poppins:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&family=Geist:wght@300;400;500;600&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloria+Hallelujah&family=Poppins:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&family=Geist:wght@300;400;500;600&display=swap"></noscript>
 
+  <!-- 首屏关键样式（立即生效） -->
   <link rel="stylesheet" href="newtab.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/zen.css">
-  <link rel="stylesheet" href="css/panels.css">
-  <link rel="stylesheet" href="css/quicktools.css">
   <link rel="stylesheet" href="css/animations.css">
   <link rel="stylesheet" href="css/enhancements.css">
   <link rel="stylesheet" href="css/rainbow-dock.css">
-  <link rel="stylesheet" href="css/modals.css">
   <link rel="stylesheet" href="css/atom-layout.css">
   <link rel="stylesheet" href="css/unified-windows.css">
   <link rel="stylesheet" href="css/responsive.css">
+
+  <!-- 弹窗/专注/工具面板样式非阻塞异步加载，大幅缩短首屏 FCP -->
+  <link rel="stylesheet" href="css/zen.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/panels.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/quicktools.css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/modals.css" media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="css/zen.css">
+    <link rel="stylesheet" href="css/panels.css">
+    <link rel="stylesheet" href="css/quicktools.css">
+    <link rel="stylesheet" href="css/modals.css">
+  </noscript>
 </head>
 <body id="app-body" class="fade-in-from-black">
 

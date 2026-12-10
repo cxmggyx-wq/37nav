@@ -1,13 +1,27 @@
-// 37°NAV — Web 环境存储与运行时轻量化垫片（兼容 chrome.storage.local / sync）
+// 37°NAV — Web 环境存储与运行时轻量化垫片（内置内存读通缓存，O(1) 零重复解析）
 const APP_VERSION = '2.0.0';
 
 function createStorageArea(namespace) {
   const prefix = `acrylic:${namespace}:`;
   const listeners = new Set();
+  const cache = new Map();
+  let hydrated = false;
 
   const safeParse = (raw) => {
     if (raw === null || raw === undefined) return undefined;
     try { return JSON.parse(raw); } catch { return undefined; }
+  };
+
+  const hydrateAll = () => {
+    if (hydrated) return;
+    hydrated = true;
+    for (let i = 0; i < localStorage.length; i++) {
+      const fk = localStorage.key(i);
+      if (fk && fk.startsWith(prefix)) {
+        const v = safeParse(localStorage.getItem(fk));
+        if (v !== undefined) cache.set(fk.slice(prefix.length), v);
+      }
+    }
   };
 
   const emitChanges = (changes) => {
@@ -21,26 +35,27 @@ function createStorageArea(namespace) {
     window.addEventListener('storage', (e) => {
       if (!e.key || !e.key.startsWith(prefix)) return;
       const key = e.key.slice(prefix.length);
-      emitChanges({ [key]: { oldValue: safeParse(e.oldValue), newValue: safeParse(e.newValue) } });
+      const nextVal = safeParse(e.newValue);
+      if (nextVal === undefined) cache.delete(key);
+      else cache.set(key, nextVal);
+      emitChanges({ [key]: { oldValue: safeParse(e.oldValue), newValue: nextVal } });
     });
   }
 
-  const readKey = (k) => safeParse(localStorage.getItem(prefix + k));
-  const readAll = () => {
-    const out = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const fk = localStorage.key(i);
-      if (fk && fk.startsWith(prefix)) {
-        const v = safeParse(localStorage.getItem(fk));
-        if (v !== undefined) out[fk.slice(prefix.length)] = v;
-      }
-    }
-    return out;
+  const readKey = (k) => {
+    if (cache.has(k)) return cache.get(k);
+    if (hydrated) return undefined;
+    const v = safeParse(localStorage.getItem(prefix + k));
+    if (v !== undefined) cache.set(k, v);
+    return v;
   };
 
   return {
     async get(keys) {
-      if (keys === null || keys === undefined) return readAll();
+      if (keys === null || keys === undefined) {
+        hydrateAll();
+        return Object.fromEntries(cache.entries());
+      }
       if (typeof keys === 'string') {
         const v = readKey(keys);
         return v === undefined ? {} : { [keys]: v };
@@ -62,8 +77,13 @@ function createStorageArea(namespace) {
       const changes = {};
       for (const [k, v] of Object.entries(items)) {
         const oldValue = readKey(k);
-        if (v === undefined) localStorage.removeItem(prefix + k);
-        else localStorage.setItem(prefix + k, JSON.stringify(v));
+        if (v === undefined) {
+          cache.delete(k);
+          localStorage.removeItem(prefix + k);
+        } else {
+          cache.set(k, v);
+          localStorage.setItem(prefix + k, JSON.stringify(v));
+        }
         changes[k] = { oldValue, newValue: v };
       }
       emitChanges(changes);
@@ -72,22 +92,22 @@ function createStorageArea(namespace) {
       const changes = {};
       for (const k of (Array.isArray(keys) ? keys : [keys])) {
         const oldValue = readKey(k);
-        if (oldValue !== undefined) { localStorage.removeItem(prefix + k); changes[k] = { oldValue, newValue: undefined }; }
+        if (oldValue !== undefined) {
+          cache.delete(k);
+          localStorage.removeItem(prefix + k);
+          changes[k] = { oldValue, newValue: undefined };
+        }
       }
       emitChanges(changes);
     },
     async clear() {
+      hydrateAll();
       const changes = {};
-      const keys = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const fk = localStorage.key(i);
-        if (fk && fk.startsWith(prefix)) keys.push(fk);
+      for (const [k, oldValue] of cache.entries()) {
+        changes[k] = { oldValue, newValue: undefined };
+        localStorage.removeItem(prefix + k);
       }
-      for (const fk of keys) {
-        const k = fk.slice(prefix.length);
-        changes[k] = { oldValue: safeParse(localStorage.getItem(fk)), newValue: undefined };
-        localStorage.removeItem(fk);
-      }
+      cache.clear();
       emitChanges(changes);
     },
     onChanged: {
