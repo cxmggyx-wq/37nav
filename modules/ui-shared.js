@@ -1,10 +1,13 @@
 import {
   applyIconVisualMeta,
   discoverBestSiteIcon,
+  discoverAllCandidatesForPicker,
+  clampFormTitle,
+  fallbackTitleFromUrl,
   isFullBleedUrl,
   SOURCE_LABELS,
 } from './site-meta.js';
-import { safeInject, getFaviconUrl, getFaviconFallbackUrl } from './utils.js';
+import { safeInject, sanitizeUrl, isValidUrl, getFaviconUrl, getFaviconFallbackUrl } from './utils.js';
 export function el(tag, attrs = null, ...children) {
   const node = document.createElement(tag);
   if (attrs) {
@@ -255,6 +258,224 @@ export function renderCandidateGrid(box, candidates, activeUrl, onPick) {
     row.appendChild(btn);
   });
   box.append(lbl, row);
+}
+
+export function mountIconEditorDrawer({
+  body,
+  editingItem = null,
+  renderIcon,
+  onPickPreset,
+  onSave,
+  onInvalidUrl,
+  submitLabel,
+  withDescription = false,
+  withPreview = false,
+}) {
+  const isEdit = Boolean(editingItem);
+  let tab = isEdit ? 'custom' : 'store';
+  const tabsRow = el('div', { class: 'rb-drawer-tabs' });
+  const pane = el('div', { style: 'display:flex;flex-direction:column;gap:10px;' });
+
+  const renderTab = () => {
+    tabsRow.textContent = '';
+    pane.textContent = '';
+    if (!isEdit) {
+      [['store', '图标商店'], ['custom', '自定义添加']].forEach(([id, label]) => {
+        tabsRow.appendChild(el('button', {
+          type: 'button',
+          class: `rb-drawer-tab${tab === id ? ' is-active' : ''}`,
+          text: label,
+          onClick: () => { tab = id; renderTab(); },
+        }));
+      });
+    }
+    if (tab === 'store') {
+      const grid = el('div', { class: 'rb-store-grid' });
+      const renderStore = (q = '') => {
+        grid.textContent = '';
+        const needle = q.trim().toLowerCase();
+        ICON_STORE
+          .filter((p) => !needle || p.title.toLowerCase().includes(needle) || p.url.toLowerCase().includes(needle))
+          .forEach((preset) => {
+            const box = el('div', { style: 'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' });
+            renderIcon(box, {
+              title: preset.title,
+              url: preset.url,
+              iconType: preset.faviconOnly ? 'favicon' : 'preset',
+              iconKey: preset.faviconOnly ? undefined : preset.key,
+            });
+            grid.appendChild(el('button', {
+              type: 'button',
+              class: 'rb-store-card',
+              onClick: () => onPickPreset(preset),
+            }, box, el('span', { text: preset.title })));
+          });
+      };
+      const search = el('input', { type: 'text', class: 'rb-field-input', placeholder: '搜索常用站点...', onInput: () => renderStore(search.value) });
+      renderStore();
+      pane.append(search, grid);
+      return;
+    }
+
+    const previewTile = withPreview ? el('div', { class: 'atom-editor-preview-tile' }) : null;
+    const urlInput = el('input', { type: 'text', class: 'rb-field-input', placeholder: '网址，例如 https://github.com', value: editingItem?.url || '' });
+    const smartBtn = el('button', { type: 'button', class: 'site-meta-fetch-btn', text: '✨ 识别', title: '自动获取站点名称与多源高清图标' });
+    const titleInput = el('input', { type: 'text', class: 'rb-field-input', maxLength: 64, placeholder: '网站名称（留空自动智能提取）', value: editingItem?.title || '' });
+    const descInput = withDescription
+      ? el('input', { type: 'text', class: 'rb-field-input', maxLength: 100, placeholder: '图标描述（可选，悬停时气泡展示）', value: editingItem?.description || '' })
+      : null;
+
+    let userEditedTitle = Boolean(editingItem?.title);
+    let iconMode = editingItem?.iconType === 'color' ? 'color' : editingItem?.iconType === 'custom' ? 'custom' : 'favicon';
+    let iconTextVal = editingItem?.iconText || '';
+    let selectedColor = editingItem?.colorBg || resolveBrandStyle(editingItem || {}).bg || '#00aefd';
+    let uploadedDataUrl = editingItem?.customIcon || '';
+    let discovered = [];
+    let debounceTimer = 0;
+
+    const candidatesBox = el('div', { class: 'site-meta-candidates' });
+    const updatePreview = () => {
+      if (!previewTile) return;
+      renderIcon(previewTile, {
+        title: titleInput.value.trim() || fallbackTitleFromUrl(sanitizeUrl(urlInput.value)) || 'App',
+        url: sanitizeUrl(urlInput.value || 'https://example.com'),
+        iconType: iconMode,
+        iconKey: iconMode === 'favicon' ? editingItem?.iconKey : undefined,
+        iconText: iconTextVal,
+        colorBg: selectedColor,
+        customIcon: uploadedDataUrl,
+      });
+    };
+    const renderCandidates = () => renderCandidateGrid(
+      candidatesBox,
+      discovered,
+      iconMode === 'custom' ? uploadedDataUrl : '',
+      (cand) => {
+        iconMode = 'custom';
+        uploadedDataUrl = cand.sourceUrl;
+        renderMode();
+        renderCandidates();
+        updatePreview();
+      }
+    );
+    const runDiscover = async () => {
+      const safe = sanitizeUrl(urlInput.value);
+      if (!isValidUrl(safe)) return;
+      smartBtn.disabled = true;
+      smartBtn.textContent = '识别中…';
+      try {
+        const { title, candidates } = await discoverAllCandidatesForPicker(safe);
+        if (!userEditedTitle && title) titleInput.value = clampFormTitle(title);
+        discovered = candidates;
+        if (candidates.length > 0 && iconMode === 'favicon' && !uploadedDataUrl) {
+          iconMode = 'custom';
+          uploadedDataUrl = candidates[0].sourceUrl;
+          renderMode();
+        } else if (candidates.length === 0 && !editingItem) {
+          iconMode = 'color';
+          renderMode();
+        }
+        renderCandidates();
+        updatePreview();
+      } catch { /* ignore */ } finally {
+        smartBtn.disabled = false;
+        smartBtn.textContent = '✨ 识别';
+      }
+    };
+    smartBtn.onclick = runDiscover;
+    titleInput.addEventListener('input', () => { userEditedTitle = titleInput.value.trim().length > 0; updatePreview(); });
+    urlInput.addEventListener('input', () => {
+      updatePreview();
+      clearTimeout(debounceTimer);
+      if (!isEdit) debounceTimer = window.setTimeout(() => { if (isValidUrl(sanitizeUrl(urlInput.value))) runDiscover(); }, 650);
+    });
+
+    const modeRow = el('div', { class: 'rb-mode-pills' });
+    const extra = el('div', { style: 'display:flex;flex-direction:column;gap:8px;' });
+    const renderMode = () => {
+      modeRow.textContent = '';
+      extra.textContent = '';
+      [['favicon', '在线图标'], ['color', '文字图标'], ['custom', '本地上传']].forEach(([m, label]) => {
+        modeRow.appendChild(el('button', {
+          type: 'button',
+          class: `rb-mode-pill${iconMode === m ? ' is-active' : ''}`,
+          text: label,
+          onClick: () => { iconMode = m; renderMode(); updatePreview(); },
+        }));
+      });
+      if (iconMode === 'color' && withPreview) {
+        const textInp = el('input', {
+          type: 'text', maxLength: 10, class: 'rb-field-input',
+          placeholder: '图标文字（如 DS / 笔记，留空用标题）', value: iconTextVal,
+          onInput: () => { iconTextVal = textInp.value; updatePreview(); },
+        });
+        extra.appendChild(textInp);
+      } else if (iconMode === 'custom') {
+        const file = el('input', {
+          type: 'file', accept: 'image/*', class: 'rb-field-input',
+          onChange: () => {
+            const f = file.files?.[0];
+            if (!f) return;
+            const reader = new FileReader();
+            reader.onload = () => { uploadedDataUrl = String(reader.result || ''); updatePreview(); };
+            reader.readAsDataURL(f);
+          },
+        });
+        extra.appendChild(file);
+      }
+      if (withPreview || iconMode === 'color') {
+        const nativePicker = el('input', {
+          type: 'color', class: 'atom-color-picker-native', title: '自定义背景色',
+          value: /^#[0-9a-f]{6}$/i.test(selectedColor) ? selectedColor : '#38bdf8',
+          onInput: () => { selectedColor = nativePicker.value; updatePreview(); },
+        });
+        extra.appendChild(el('div', { class: 'atom-color-grid-28' },
+          ...SOLID_COLORS.map((hex) => el('button', {
+            type: 'button',
+            class: `rb-color-swatch${selectedColor.toLowerCase() === hex.toLowerCase() ? ' is-active' : ''}`,
+            style: { background: hex },
+            onClick: () => { selectedColor = hex; renderMode(); updatePreview(); },
+          })),
+          nativePicker
+        ));
+      }
+    };
+    renderMode();
+    updatePreview();
+
+    pane.append(
+      previewTile ? el('div', { class: 'atom-editor-preview-wrap' }, previewTile) : null,
+      el('div', { class: 'site-meta-url-row' }, urlInput, smartBtn),
+      titleInput,
+      descInput,
+      candidatesBox,
+      modeRow,
+      extra,
+      el('button', {
+        type: 'button',
+        class: 'rb-primary-btn',
+        text: submitLabel || (isEdit ? '保存' : '添加'),
+        onClick: async () => {
+          const safe = sanitizeUrl(urlInput.value);
+          if (!isValidUrl(safe)) { onInvalidUrl?.(); return; }
+          await onSave({
+            title: clampFormTitle(titleInput.value.trim() || fallbackTitleFromUrl(safe) || 'Site'),
+            url: safe,
+            description: descInput ? descInput.value.trim() : undefined,
+            iconType: iconMode,
+            iconKey: iconMode === 'favicon' ? editingItem?.iconKey : undefined,
+            iconText: iconMode === 'color' && iconTextVal.trim() ? iconTextVal.trim() : undefined,
+            colorBg: withPreview || iconMode === 'color' ? selectedColor : undefined,
+            customIcon: iconMode === 'custom' ? uploadedDataUrl : undefined,
+          });
+        },
+      })
+    );
+  };
+
+  if (!isEdit) body.appendChild(tabsRow);
+  body.appendChild(pane);
+  renderTab();
 }
 
 export async function collectLocalSites(store) {

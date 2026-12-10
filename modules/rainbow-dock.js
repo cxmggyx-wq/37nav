@@ -1,21 +1,20 @@
 import { Prefs, Store } from './storage.js';
-import { generateId, sanitizeUrl, isValidUrl, safeInject } from './utils.js';
+import { generateId, safeInject } from './utils.js';
 import { toast } from './toast.js';
 import { bus } from './event-bus.js';
-import { discoverAllCandidatesForPicker, clampFormTitle, getTwoGraphemes, fallbackTitleFromUrl } from './site-meta.js';
+import { getTwoGraphemes, fallbackTitleFromUrl } from './site-meta.js';
 import { getOriginCacheKey, getCustomIconCacheKey, scheduleOrphanCleanup } from './icon-cache.js';
 import {
   ICON_STORE as ICON_STORE_PRESETS,
   resolveBrandStyle,
-  renderCandidateGrid,
   el,
   loadIconPaths,
   createDrawerController,
   createContextMenuController,
   renderSmartIcon,
+  mountIconEditorDrawer,
 } from './ui-shared.js';
 const DEFAULT_DOCK_KEYS = ['github', 'chatgpt', 'bilibili', 'gmail', 'notion', 'youtube'];
-const SOLID_COLORS = ['#38bdf8', '#818cf8', '#a78bfa', '#f472b6', '#fb7185', '#fb923c', '#facc15', '#34d399', '#2dd4bf', '#64748b'];
 const PLUS_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 let iconPathsMap = {};
 let dockItems = [];
@@ -301,292 +300,65 @@ function openFolderPopup(folderId, focusTitle = false) {
   if (!folder) return;
   closeFolderPopup();
   openFolderId = folderId;
-  const popup = document.createElement('div');
-  popup.className = 'rb-folder-popup';
-  const head = document.createElement('div');
-  head.className = 'rb-folder-head';
-  const titleInput = document.createElement('input');
-  titleInput.type = 'text';
-  titleInput.className = 'rb-folder-title-input';
-  titleInput.value = folder.title || '文件夹';
-  titleInput.onchange = async () => {
-    folder.title = titleInput.value.trim() || '文件夹';
-    await persistItems();
-    renderDockItems();
-  };
-  const closeBtn = document.createElement('button');
-  closeBtn.type = 'button';
-  closeBtn.className = 'rb-drawer-close';
-  closeBtn.textContent = '✕';
-  closeBtn.onclick = closeFolderPopup;
-  head.append(titleInput, closeBtn);
-  const grid = document.createElement('div');
-  grid.className = 'rb-folder-items';
-  (folder.items || []).forEach((child) => {
-    const card = document.createElement('div');
-    card.className = 'rb-folder-child';
-    card.onclick = () => { window.location.href = child.url; };
-    const iconWrap = document.createElement('div');
-    iconWrap.className = 'rb-folder-child-icon';
-    renderLinkIconInto(iconWrap, child);
-    const label = document.createElement('span');
-    label.className = 'rb-folder-child-label';
-    label.textContent = child.title;
-    const ejectBtn = document.createElement('button');
-    ejectBtn.type = 'button';
-    ejectBtn.className = 'rb-folder-eject';
-    ejectBtn.textContent = '↗';
-    ejectBtn.title = '移回 Dock 栏';
-    ejectBtn.onclick = async (ev) => {
-      ev.stopPropagation();
-      folder.items = (folder.items || []).filter((c) => c.id !== child.id);
-      const fIdx = dockItems.findIndex((x) => x.id === folder.id);
-      dockItems.splice(fIdx + 1, 0, child);
-      if (folder.items.length === 1) {
-        dockItems.splice(fIdx, 1, folder.items[0]);
-        closeFolderPopup();
-      } else if (folder.items.length === 0) {
-        dockItems.splice(fIdx, 1);
-        closeFolderPopup();
-      } else {
-        openFolderPopup(folder.id);
-      }
-      await persistItems();
-      renderDockItems();
-    };
-    card.append(iconWrap, label, ejectBtn);
-    grid.appendChild(card);
+  const titleInput = el('input', {
+    type: 'text', class: 'rb-folder-title-input', value: folder.title || '文件夹',
+    onChange: async () => { folder.title = titleInput.value.trim() || '文件夹'; await persistItems(); renderDockItems(); },
   });
-  popup.append(head, grid);
+  const grid = el('div', { class: 'rb-folder-items' },
+    ...(folder.items || []).map((child) => {
+      const iconWrap = el('div', { class: 'rb-folder-child-icon' });
+      renderLinkIconInto(iconWrap, child);
+      return el('div', { class: 'rb-folder-child', onClick: () => { window.location.href = child.url; } },
+        iconWrap,
+        el('span', { class: 'rb-folder-child-label', text: child.title }),
+        el('button', {
+          type: 'button', class: 'rb-folder-eject', text: '↗', title: '移回 Dock 栏',
+          onClick: async (ev) => {
+            ev.stopPropagation();
+            folder.items = (folder.items || []).filter((c) => c.id !== child.id);
+            const fIdx = dockItems.findIndex((x) => x.id === folder.id);
+            dockItems.splice(fIdx + 1, 0, child);
+            if (folder.items.length === 1) { dockItems.splice(fIdx, 1, folder.items[0]); closeFolderPopup(); }
+            else if (folder.items.length === 0) { dockItems.splice(fIdx, 1); closeFolderPopup(); }
+            else openFolderPopup(folder.id);
+            await persistItems(); renderDockItems();
+          },
+        })
+      );
+    })
+  );
+  const popup = el('div', { class: 'rb-folder-popup' },
+    el('div', { class: 'rb-folder-head' }, titleInput, el('button', { type: 'button', class: 'rb-drawer-close', text: '✕', onClick: closeFolderPopup })),
+    grid
+  );
   document.body.appendChild(popup);
   folderPopupEl = popup;
-  if (focusTitle) {
-    titleInput.focus();
-    titleInput.select();
-  }
+  if (focusTitle) { titleInput.focus(); titleInput.select(); }
 }
 function openAddOrEditDrawer(editingItem = null) {
   const isEdit = Boolean(editingItem);
   const body = drawer.open(isEdit ? '编辑 Dock 图标' : '添加 Dock 图标');
-  let activeTab = isEdit ? 'custom' : 'store';
-  const tabsRow = document.createElement('div');
-  tabsRow.className = 'rb-drawer-tabs';
-  const content = document.createElement('div');
-  content.style.display = 'flex';
-  content.style.flexDirection = 'column';
-  content.style.gap = '10px';
-  const renderTab = () => {
-    tabsRow.textContent = '';
-    content.textContent = '';
-    if (!isEdit) {
-      [
-        ['store', '图标商店'],
-        ['custom', '图标自定义'],
-      ].forEach(([id, label]) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `rb-drawer-tab${activeTab === id ? ' is-active' : ''}`;
-        btn.textContent = label;
-        btn.onclick = () => { activeTab = id; renderTab(); };
-        tabsRow.appendChild(btn);
-      });
-    }
-    if (activeTab === 'store') {
-      const searchInput = document.createElement('input');
-      searchInput.type = 'text';
-      searchInput.className = 'rb-field-input';
-      searchInput.placeholder = '搜索常用站点...';
-      const grid = document.createElement('div');
-      grid.className = 'rb-store-grid';
-      const renderStoreGrid = (filter = '') => {
-        grid.textContent = '';
-        const q = filter.trim().toLowerCase();
-        ICON_STORE_PRESETS
-          .filter((p) => !q || p.title.toLowerCase().includes(q) || p.url.toLowerCase().includes(q))
-          .forEach((preset) => {
-            const card = document.createElement('button');
-            card.type = 'button';
-            card.className = 'rb-store-card';
-            const iconBox = document.createElement('div');
-            iconBox.style.width = '24px';
-            iconBox.style.height = '24px';
-            iconBox.style.display = 'flex';
-            iconBox.style.alignItems = 'center';
-            iconBox.style.justifyContent = 'center';
-            renderLinkIconInto(iconBox, {
-              title: preset.title,
-              url: preset.url,
-              iconType: preset.faviconOnly ? 'favicon' : 'preset',
-              iconKey: preset.key,
-            });
-            const lbl = document.createElement('span');
-            lbl.textContent = preset.title;
-            card.append(iconBox, lbl);
-            card.onclick = async () => {
-              dockItems.push({
-                id: generateId(),
-                type: 'link',
-                title: preset.title,
-                url: preset.url,
-                iconType: preset.faviconOnly ? 'favicon' : 'preset',
-                iconKey: preset.key,
-              });
-              await persistItems();
-              renderDockItems();
-              toast.success(`已添加 ${preset.title}`);
-            };
-            grid.appendChild(card);
-          });
-      };
-      searchInput.oninput = () => renderStoreGrid(searchInput.value);
-      renderStoreGrid();
-      content.append(searchInput, grid);
-      return;
-    }
-    const urlRow = document.createElement('div');
-    urlRow.className = 'site-meta-url-row';
-    const urlInput = document.createElement('input');
-    urlInput.type = 'text';
-    urlInput.className = 'rb-field-input';
-    urlInput.placeholder = '网址，例如 https://github.com';
-    urlInput.value = editingItem?.url || '';
-    const smartBtn = document.createElement('button');
-    smartBtn.type = 'button';
-    smartBtn.className = 'site-meta-fetch-btn';
-    smartBtn.textContent = '✨ 识别';
-    urlRow.append(urlInput, smartBtn);
-    const titleInput = document.createElement('input');
-    titleInput.type = 'text';
-    titleInput.className = 'rb-field-input';
-    titleInput.maxLength = 64;
-    titleInput.placeholder = '名称（留空自动智能识别）';
-    titleInput.value = editingItem?.title || '';
-    let userEditedTitle = Boolean(editingItem?.title);
-    let iconMode = editingItem?.iconType === 'color'
-      ? 'color'
-      : editingItem?.iconType === 'custom'
-        ? 'custom'
-        : 'favicon';
-    let selectedColor = editingItem?.colorBg || SOLID_COLORS[0];
-    let uploadedDataUrl = editingItem?.customIcon || '';
-    let discoveredCandidates = [];
-    let fetchTimer = 0;
-    const candidatesBox = document.createElement('div');
-    candidatesBox.className = 'site-meta-candidates';
-    const renderCandidates = () => renderCandidateGrid(
-      candidatesBox,
-      discoveredCandidates,
-      iconMode === 'custom' ? uploadedDataUrl : '',
-      (cand) => {
-        iconMode = 'custom';
-        uploadedDataUrl = cand.sourceUrl;
-        renderModeControls();
-        renderCandidates();
-      }
-    );
-    const runDockDiscover = async () => {
-      const safe = sanitizeUrl(urlInput.value);
-      if (!isValidUrl(safe)) return;
-      smartBtn.disabled = true;
-      smartBtn.textContent = '识别中…';
-      try {
-        const { title, candidates } = await discoverAllCandidatesForPicker(safe);
-        if (!userEditedTitle && title) titleInput.value = clampFormTitle(title);
-        discoveredCandidates = candidates;
-        if (candidates.length > 0 && iconMode === 'favicon' && !uploadedDataUrl) {
-          iconMode = 'custom';
-          uploadedDataUrl = candidates[0].sourceUrl;
-          renderModeControls();
-        } else if (candidates.length === 0 && !editingItem) {
-          iconMode = 'color';
-          renderModeControls();
-        }
-        renderCandidates();
-      } catch { /* ignore */ } finally {
-        smartBtn.disabled = false;
-        smartBtn.textContent = '✨ 识别';
-      }
-    };
-    smartBtn.onclick = runDockDiscover;
-    titleInput.addEventListener('input', () => { userEditedTitle = titleInput.value.trim().length > 0; });
-    urlInput.addEventListener('input', () => {
-      clearTimeout(fetchTimer);
-      if (!isEdit) {
-        fetchTimer = window.setTimeout(() => {
-          const safe = sanitizeUrl(urlInput.value);
-          if (isValidUrl(safe)) runDockDiscover();
-        }, 650);
-      }
-    });
-    const modeRow = document.createElement('div');
-    modeRow.className = 'rb-mode-pills';
-    const extraArea = document.createElement('div');
-    extraArea.style.display = 'flex';
-    extraArea.style.flexDirection = 'column';
-    extraArea.style.gap = '8px';
-    const renderModeControls = () => {
-      modeRow.textContent = '';
-      extraArea.textContent = '';
-      [
-        ['favicon', '抓取图标'],
-        ['color', '纯色文字'],
-        ['custom', '上传图标'],
-      ].forEach(([m, label]) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `rb-mode-pill${iconMode === m ? ' is-active' : ''}`;
-        b.textContent = label;
-        b.onclick = () => { iconMode = m; renderModeControls(); };
-        modeRow.appendChild(b);
-      });
-      if (iconMode === 'color') {
-        const swatches = document.createElement('div');
-        swatches.className = 'rb-color-swatches';
-        SOLID_COLORS.forEach((hex) => {
-          const dot = document.createElement('button');
-          dot.type = 'button';
-          dot.className = `rb-color-swatch${selectedColor === hex ? ' is-active' : ''}`;
-          dot.style.background = hex;
-          dot.onclick = () => { selectedColor = hex; renderModeControls(); };
-          swatches.appendChild(dot);
-        });
-        extraArea.appendChild(swatches);
-      } else if (iconMode === 'custom') {
-        const fileInput = document.createElement('input');
-        fileInput.type = 'file';
-        fileInput.accept = 'image/*';
-        fileInput.className = 'rb-field-input';
-        fileInput.onchange = () => {
-          const file = fileInput.files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => { uploadedDataUrl = String(reader.result || ''); };
-          reader.readAsDataURL(file);
-        };
-        extraArea.appendChild(fileInput);
-      }
-    };
-    renderModeControls();
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'rb-primary-btn';
-    saveBtn.textContent = isEdit ? '保存修改' : '添加到 Dock 栏';
-    saveBtn.onclick = async () => {
-      const safe = sanitizeUrl(urlInput.value);
-      if (!isValidUrl(safe)) {
-        toast.error('请输入有效的网址');
-        return;
-      }
-      const cleanTitle = clampFormTitle(titleInput.value.trim() || fallbackTitleFromUrl(safe) || 'Site');
-      const payload = {
-        id: editingItem?.id || generateId(),
+  mountIconEditorDrawer({
+    body,
+    editingItem,
+    renderIcon: renderLinkIconInto,
+    submitLabel: isEdit ? '保存修改' : '添加到 Dock 栏',
+    onInvalidUrl: () => toast.error('请输入有效的网址'),
+    onPickPreset: async (preset) => {
+      dockItems.push({
+        id: generateId(),
         type: 'link',
-        title: cleanTitle,
-        url: safe,
-        iconType: iconMode,
-        colorBg: iconMode === 'color' ? selectedColor : undefined,
-        customIcon: iconMode === 'custom' ? uploadedDataUrl : undefined,
-      };
+        title: preset.title,
+        url: preset.url,
+        iconType: preset.faviconOnly ? 'favicon' : 'preset',
+        iconKey: preset.key,
+      });
+      await persistItems();
+      renderDockItems();
+      toast.success(`已添加 ${preset.title}`);
+    },
+    onSave: async (data) => {
+      const payload = { id: editingItem?.id || generateId(), type: 'link', ...data };
       if (isEdit) {
         const idx = dockItems.findIndex((x) => x.id === editingItem.id);
         if (idx >= 0) dockItems[idx] = payload;
@@ -596,13 +368,9 @@ function openAddOrEditDrawer(editingItem = null) {
       await persistItems();
       renderDockItems();
       drawer.close();
-      toast.success(isEdit ? '已更新图标' : `已添加 ${cleanTitle}`);
-    };
-    content.append(urlRow, titleInput, candidatesBox, modeRow, extraArea, saveBtn);
-  };
-  if (!isEdit) body.appendChild(tabsRow);
-  body.appendChild(content);
-  renderTab();
+      toast.success(isEdit ? '已更新图标' : `已添加 ${data.title}`);
+    },
+  });
 }
 function clearDragHighlights() {
   stripEl?.querySelectorAll('.rb-dock-slot').forEach((el) => {
@@ -650,12 +418,6 @@ function renderDockItems() {
         renderDockItems();
       };
       tile.appendChild(del);
-    }
-    if (item.pinned && !isBatchDelete) {
-      const pinBadge = document.createElement('span');
-      pinBadge.className = 'rb-dock-pin-badge';
-      pinBadge.title = '已固定在最前';
-      tile.appendChild(pinBadge);
     }
     tile.addEventListener('click', async () => {
       if (isBatchDelete) return;
