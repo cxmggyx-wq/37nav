@@ -3,19 +3,15 @@ import { Prefs } from '../modules/storage.js';
 import { t, getLang, setLanguage } from '../modules/i18n.js';
 import { openWhatsNew } from '../modules/whats-new.js';
 import {
-  setTheme,
   setWallpaper,
   clearWallpaper,
   setGrain,
-  getAvailableThemes,
   setWallpaperAppearance,
-  getCurrentTheme,
   LOCAL_VIDEO_SENTINEL,
   isDailyWallpaperEnabled,
   setDailyWallpaperEnabled,
   applyDailyWallpaper,
 } from '../modules/background.js';
-import { SHADERS, setShaderBackground } from '../modules/shaders.js';
 import { saveVideoBlob, deleteVideoBlob } from '../modules/video-store.js';
 import { toast } from '../modules/toast.js';
 import { bus } from '../modules/event-bus.js';
@@ -27,15 +23,9 @@ import {
   collectFullSnapshot, applyFullSnapshot,
   getAuthSession, sendEmailOtp, verifyEmailOtp, logoutEmailSession,
   pushToGist, fetchFromGist, restoreFromGistSnapshot,
-  pushToCloudflareKv, fetchFromCloudflareKv, restoreFromCloudflareSnapshot,
   pushToCloudflareR2, fetchFromCloudflareR2, restoreFromCloudflareR2,
 } from '../modules/cloud-sync.js';
 import { pickAndImportBookmarksFile } from '../modules/bookmark-import.js';
-
-const THEME_SWATCHES = {
-  carbon: '#0a0a0a', midnight: '#0f0f23', 'deep-blue': '#021b37', aurora: '#003840',
-  'rose-noir': '#2d0320', espresso: '#1c0f0a', forest: '#0d1f0f', synthwave: '#1a0533',
-};
 
 const FONT_LIST = [
   { id: 'system',     label: '系统默认',       family: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
@@ -63,7 +53,6 @@ let overlayEl = null;
 let prefs = {};
 let onCloseFn = null;
 let escListener = null;
-let themeListener = null;
 let widgetsExpanded = false;
 let confirmEl = null;
 
@@ -181,7 +170,7 @@ function buildAppearanceCard() {
   };
 
   const tabBar = el('div', { class: 'appearance-tabs' },
-    [['wallpapers', '壁纸'], ['palette', '主题与着色器'], ['custom', '自定义']].map(([id, label]) => {
+    [['wallpapers', '壁纸'], ['custom', '自定义']].map(([id, label]) => {
       const b = el('button', { type: 'button', class: `appearance-tab${id === subTab ? ' is-active' : ''}`, text: label, onClick: () => switchSub(id) });
       subBtns[id] = b;
       return b;
@@ -283,43 +272,6 @@ function buildAppearanceCard() {
     dailyToggleRow
   );
 
-  const paletteGrid = el('div', { class: 'palette-grid' });
-  const shaderGrid = el('div', { class: 'shader-grid' });
-  const renderShaders = () => {
-    shaderGrid.textContent = '';
-    const cur = prefs.shaderBg || 'none';
-    SHADERS.forEach((s) => {
-      shaderGrid.appendChild(el('button', {
-        type: 'button',
-        class: `shader-card-btn${cur === s.id ? ' is-active' : ''}`,
-        onClick: async () => { prefs.shaderBg = s.id; await setShaderBackground(s.id); renderShaders(); },
-      }, el('div', { class: 'shader-swatch', style: { background: s.preview } }), el('span', { class: 'shader-label', text: s.label })));
-    });
-  };
-  const renderPalette = () => {
-    paletteGrid.textContent = '';
-    getAvailableThemes().forEach((th) => {
-      const on = prefs.theme === th.id;
-      paletteGrid.appendChild(el('button', {
-        type: 'button',
-        class: `palette-swatch-btn${on ? ' is-active' : ''}`,
-        'aria-pressed': String(on),
-        onClick: () => {
-          setTheme(th.id);
-          prefs.theme = th.id;
-          if (prefs.shaderBg && prefs.shaderBg !== 'none') { prefs.shaderBg = 'none'; setShaderBackground('none'); renderShaders(); }
-          if (prefs.wallpaperUrl) { clearWallpaper(); prefs.wallpaperUrl = ''; renderPresets(); rebuildCustomControls(); }
-          renderPalette();
-        },
-      }, el('div', { class: 'palette-swatch', style: { background: THEME_SWATCHES[th.id] || '#111' } }), el('span', { class: 'palette-label', text: th.label })));
-    });
-  };
-  subPanes.palette = el('div', { class: 'appearance-pane' },
-    paletteGrid,
-    el('div', { class: 'shader-section-title', text: t('settings.liveShaders') }),
-    shaderGrid
-  );
-
   const urlInput = el('input', {
     type: 'text', class: 'custom-wallpaper-input', placeholder: '输入图片、MP4 或 YouTube 链接',
     value: prefs.wallpaperUrl && prefs.wallpaperUrl !== LOCAL_VIDEO_SENTINEL ? prefs.wallpaperUrl : '',
@@ -385,10 +337,10 @@ function buildAppearanceCard() {
     customCtrlWrap
   );
 
-  renderPresets(); renderPalette(); renderShaders(); rebuildCustomControls();
+  renderPresets(); rebuildCustomControls();
   return el('div', { class: 'settings-card' },
     el('div', { class: 'appearance-section-label', text: t('settings.appearance') }),
-    tabBar, subPanes.wallpapers, subPanes.palette, subPanes.custom
+    tabBar, subPanes.wallpapers, subPanes.custom
   );
 }
 
@@ -618,9 +570,9 @@ function buildAboutTab() {
     )
   );
 
-  // 跨设备私有云同步卡片（支持邮箱免密登录 + Cloudflare R2 / Cloudflare KV / GitHub Gist）
+  // 跨设备私有云同步卡片（支持邮箱免密登录 + Cloudflare R2 / GitHub Gist）
   const syncCfg = loadSyncConfig();
-  let syncProvider = ['r2', 'cf', 'gist'].includes(syncCfg.provider) ? syncCfg.provider : 'r2';
+  let syncProvider = syncCfg.provider === 'gist' ? 'gist' : 'r2';
   let authEmail = '';
   let authCooldownTimer = null;
 
@@ -651,7 +603,7 @@ function buildAboutTab() {
     autocomplete: 'one-time-code',
   });
   const verifyOtpBtn = el('button', { type: 'button', class: 'cloud-sync-gen-btn is-accent', text: '登录' });
-  const authHintEl = el('div', { class: 'cloud-auth-hint', text: '📧 登录后自动绑定专属 R2 / KV 云端空间（30 天免登录），无需同步码' });
+  const authHintEl = el('div', { class: 'cloud-auth-hint', text: '📧 登录后自动绑定专属 R2 云端空间（30 天免登录），无需同步码' });
 
   const startCooldown = (sec = 60) => {
     let left = sec;
@@ -707,7 +659,7 @@ function buildAboutTab() {
   verifyOtpBtn.onclick = doVerifyOtp;
   otpInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') doVerifyOtp(); });
 
-  // Cloudflare R2 & KV 共用个人同步码（未登录邮箱时作为备用方式）
+  // Cloudflare R2 个人同步码（未登录邮箱时作为备用方式）
   const cfKeyInput = el('input', {
     type: 'password',
     class: 'cloud-sync-input',
@@ -738,24 +690,16 @@ function buildAboutTab() {
     autocomplete: 'off',
     onChange: () => saveSyncConfig({ r2Endpoint: r2EndpointInput.value.trim() || '/api/r2-sync' }),
   });
-  const cfEndpointInput = el('input', {
-    type: 'text',
-    class: 'cloud-sync-input',
-    placeholder: 'KV 同步接口地址（默认 /api/sync）',
-    value: syncCfg.cfEndpoint || '/api/sync',
-    autocomplete: 'off',
-    onChange: () => saveSyncConfig({ cfEndpoint: cfEndpointInput.value.trim() || '/api/sync' }),
-  });
   const r2HintEl = el('div', { class: 'cloud-sync-status', text: '✨ R2 支持连同本地上传的图片/视频壁纸一起同步（最大 50MB）' });
   const cfKeyRow = el('div', { class: 'cloud-sync-key-row' }, cfKeyInput, cfGenBtn);
-  const cfFields = el('div', { class: 'cloud-sync-fields' }, cfKeyRow, r2EndpointInput, cfEndpointInput, r2HintEl);
+  const cfFields = el('div', { class: 'cloud-sync-fields' }, cfKeyRow, r2EndpointInput, r2HintEl);
 
   const renderAuthBox = () => {
     authBox.textContent = '';
-    const isCfMode = syncProvider !== 'gist';
-    authBox.style.display = isCfMode ? '' : 'none';
+    const isR2Mode = syncProvider === 'r2';
+    authBox.style.display = isR2Mode ? '' : 'none';
     cfKeyRow.style.display = authEmail ? 'none' : '';
-    if (!isCfMode) return;
+    if (!isR2Mode) return;
     if (authEmail) {
       const logoutBtn = el('button', {
         type: 'button',
@@ -780,7 +724,7 @@ function buildAboutTab() {
           el('span', { class: 'cloud-auth-email', text: authEmail, title: authEmail }),
           logoutBtn
         ),
-        el('div', { class: 'cloud-auth-hint', text: '✓ 已通过邮箱绑定云端空间，换设备登录同一邮箱即可恢复，无需同步码' })
+        el('div', { class: 'cloud-auth-hint', text: '✓ 已通过邮箱绑定 R2 云端空间，换设备登录同一邮箱即可恢复，无需同步码' })
       );
     } else {
       authBox.append(
@@ -811,23 +755,17 @@ function buildAboutTab() {
   const gistFields = el('div', { class: 'cloud-sync-fields' }, tokenInput, gistIdInput);
 
   const r2TabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '🪣 CF R2' });
-  const cfTabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '☁️ CF KV' });
   const gistTabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '🐙 Gist' });
   const switchProvider = (next) => {
-    syncProvider = ['r2', 'cf', 'gist'].includes(next) ? next : 'r2';
+    syncProvider = next === 'gist' ? 'gist' : 'r2';
     saveSyncConfig({ provider: syncProvider });
     r2TabBtn.classList.toggle('is-active', syncProvider === 'r2');
-    cfTabBtn.classList.toggle('is-active', syncProvider === 'cf');
     gistTabBtn.classList.toggle('is-active', syncProvider === 'gist');
-    cfFields.style.display = syncProvider === 'gist' ? 'none' : '';
-    r2EndpointInput.style.display = syncProvider === 'r2' ? '' : 'none';
-    r2HintEl.style.display = syncProvider === 'r2' ? '' : 'none';
-    cfEndpointInput.style.display = syncProvider === 'cf' ? '' : 'none';
+    cfFields.style.display = syncProvider === 'r2' ? '' : 'none';
     gistFields.style.display = syncProvider === 'gist' ? '' : 'none';
     renderAuthBox();
   };
   r2TabBtn.onclick = () => switchProvider('r2');
-  cfTabBtn.onclick = () => switchProvider('cf');
   gistTabBtn.onclick = () => switchProvider('gist');
   switchProvider(syncProvider);
 
@@ -837,7 +775,7 @@ function buildAboutTab() {
       authEmail = s.email;
       renderAuthBox();
     } else if (s.available && !s.mailConfigured) {
-      authHintEl.textContent = '⚠️ 尚未配置 RESEND_API_KEY 环境变量（配置后即可收验证码免密登录）';
+      authHintEl.textContent = '⚠️ 尚未配置发信服务（配置后即可收验证码免密登录）';
     }
   });
 
@@ -855,10 +793,6 @@ function buildAboutTab() {
         syncStatusEl.textContent = fmtSyncTime(res.syncedAt, 'push');
         const extra = res.mediaUploaded ? `（含 ${(res.mediaSize / 1048576).toFixed(1)}MB 壁纸媒体）` : '';
         toast.success(`已同步到 Cloudflare R2${extra} ✓`);
-      } else if (syncProvider === 'cf') {
-        const res = await pushToCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value, useSession });
-        syncStatusEl.textContent = fmtSyncTime(res.syncedAt, 'push');
-        toast.success('已同步最新配置到 Cloudflare KV ✓');
       } else {
         const res = await pushToGist({ token: tokenInput.value, gistId: gistIdInput.value });
         gistIdInput.value = res.gistId;
@@ -891,17 +825,6 @@ function buildAboutTab() {
           toast.success('R2 云端数据已恢复，正在刷新…');
           setTimeout(() => location.reload(), 900);
         }
-      } else if (syncProvider === 'cf') {
-        const { snapshot, exportedAt } = await fetchFromCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value, useSession });
-        const timeLabel = exportedAt ? new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }) : '未知时间';
-        const ok = await askConfirm(`检测到 Cloudflare KV 云端备份（更新时间：${timeLabel}）。恢复将覆盖本机当前配置、桌面图标、待办与便签，是否继续？`, {
-          title: '从 Cloudflare KV 恢复', confirmLabel: '立即恢复', danger: true,
-        });
-        if (ok) {
-          await restoreFromCloudflareSnapshot(snapshot);
-          toast.success('云端数据已恢复，正在刷新…');
-          setTimeout(() => location.reload(), 900);
-        }
       } else {
         const { gistId, snapshot, exportedAt } = await fetchFromGist({ token: tokenInput.value, gistId: gistIdInput.value });
         gistIdInput.value = gistId;
@@ -925,7 +848,7 @@ function buildAboutTab() {
 
   const cloudCard = el('div', { class: 'settings-card cloud-sync-card' },
     sectionTitle('跨设备私有云同步'),
-    el('div', { class: 'cloud-sync-tabs' }, r2TabBtn, cfTabBtn, gistTabBtn),
+    el('div', { class: 'cloud-sync-tabs' }, r2TabBtn, gistTabBtn),
     authBox,
     cfFields,
     gistFields,
@@ -947,7 +870,6 @@ function closeSettings() {
   closing.classList.remove('is-open');
   closing.setAttribute('aria-hidden', 'true');
   if (escListener) { document.removeEventListener('keydown', escListener); escListener = null; }
-  if (themeListener) { bus.removeEventListener('themeChanged', themeListener); themeListener = null; }
   window.setTimeout(() => {
     closing.remove();
     onCloseFn?.();
@@ -1029,6 +951,4 @@ export async function initSettings(onClose, initialTab = 'appearance') {
     if (e.key === 'Escape' && !confirmEl && !document.querySelector('.whats-new-overlay.is-open')) closeSettings();
   };
   document.addEventListener('keydown', escListener);
-  themeListener = () => { prefs.theme = getCurrentTheme(); };
-  bus.addEventListener('themeChanged', themeListener);
 }

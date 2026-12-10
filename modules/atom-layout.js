@@ -1,27 +1,23 @@
 import { Prefs, Store } from './storage.js';
 import { DOM } from './dom.js';
 import { setLayoutEditMode } from './preferences.js';
-import { generateId, sanitizeUrl, isValidUrl, safeInject } from './utils.js';
+import { generateId, safeInject } from './utils.js';
 import { toast } from './toast.js';
 import { bus } from './event-bus.js';
 import {
-  discoverAllCandidatesForPicker,
   truncateByVisualWidth,
-  clampFormTitle,
   getTwoGraphemes,
   fallbackTitleFromUrl,
 } from './site-meta.js';
 import { getOriginCacheKey, getCustomIconCacheKey, scheduleOrphanCleanup } from './icon-cache.js';
 import {
-  SOLID_COLORS,
-  ICON_STORE,
   resolveBrandStyle,
-  renderCandidateGrid,
   el,
   loadIconPaths,
   createDrawerController,
   createContextMenuController,
   renderSmartIcon,
+  mountIconEditorDrawer,
 } from './ui-shared.js';
 const SPAN_PRESETS = [
   { label: '1×1', w: 1, h: 1 }, { label: '1×2', w: 2, h: 1 },
@@ -546,67 +542,36 @@ function closeFolderDialog() {
 function openFolderDialog(folder, groupIdx) {
   closeFolderDialog();
   const group = groups[groupIdx];
-  const backdrop = document.createElement('div');
-  backdrop.className = 'atom-folder-dialog-backdrop';
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) closeFolderDialog();
+  const titleInput = el('input', {
+    type: 'text', class: 'atom-folder-dialog-title', value: folder.title || '文件夹',
+    onChange: async () => { folder.title = titleInput.value.trim() || '文件夹'; await persistGroups(); renderSlides(); },
   });
-  const titleInput = document.createElement('input');
-  titleInput.type = 'text';
-  titleInput.className = 'atom-folder-dialog-title';
-  titleInput.value = folder.title || '文件夹';
-  titleInput.onchange = async () => {
-    folder.title = titleInput.value.trim() || '文件夹';
-    await persistGroups();
-    renderSlides();
-  };
-  const grid = document.createElement('div');
-  grid.className = 'atom-folder-dialog-grid';
-  (folder.items || []).forEach((child) => {
-    const card = document.createElement('div');
-    card.className = 'atom-folder-dialog-child';
-    card.onclick = () => { window.location.href = child.url; };
-    const iconWrap = document.createElement('div');
-    iconWrap.className = 'atom-folder-dialog-icon';
-    renderLinkVisual(iconWrap, child);
-    const lbl = document.createElement('span');
-    lbl.className = 'atom-folder-dialog-label';
-    lbl.textContent = child.title;
-    const eject = document.createElement('button');
-    eject.type = 'button';
-    eject.className = 'atom-folder-eject';
-    eject.textContent = '↗';
-    eject.title = '移出到桌面';
-    eject.onclick = async (ev) => {
-      ev.stopPropagation();
-      folder.items = (folder.items || []).filter((c) => c.id !== child.id);
-      const { cols } = getGridMetrics();
-      const slot = findFreeSlot(group.items, 1, 1, cols, child.id, folder.col, folder.row);
-      group.items.push({ ...child, type: 'link', w: 1, h: 1, col: slot.col, row: slot.row });
-      await persistGroups();
-      renderSlides();
-      openFolderDialog(folder, groupIdx);
-    };
-    card.append(iconWrap, lbl, eject);
-    grid.appendChild(card);
-  });
-  const addCard = document.createElement('div');
-  addCard.className = 'atom-folder-dialog-child';
-  addCard.onclick = () => {
-    closeFolderDialog();
-    openItemDrawer({ groupIdx, targetFolder: folder });
-  };
-  const addIcon = document.createElement('div');
-  addIcon.className = 'atom-folder-dialog-icon';
-  addIcon.style.borderStyle = 'dashed';
-  addIcon.style.fontSize = '1.5rem';
-  addIcon.textContent = '+';
-  const addLbl = document.createElement('span');
-  addLbl.className = 'atom-folder-dialog-label';
-  addLbl.textContent = '添加图标';
-  addCard.append(addIcon, addLbl);
-  grid.appendChild(addCard);
-  backdrop.append(titleInput, grid);
+  const grid = el('div', { class: 'atom-folder-dialog-grid' },
+    ...(folder.items || []).map((child) => {
+      const iconWrap = el('div', { class: 'atom-folder-dialog-icon' });
+      renderLinkVisual(iconWrap, child);
+      return el('div', { class: 'atom-folder-dialog-child', onClick: () => { window.location.href = child.url; } },
+        iconWrap,
+        el('span', { class: 'atom-folder-dialog-label', text: child.title }),
+        el('button', {
+          type: 'button', class: 'atom-folder-eject', text: '↗', title: '移出到桌面',
+          onClick: async (ev) => {
+            ev.stopPropagation();
+            folder.items = (folder.items || []).filter((c) => c.id !== child.id);
+            const { cols } = getGridMetrics();
+            const slot = findFreeSlot(group.items, 1, 1, cols, child.id, folder.col, folder.row);
+            group.items.push({ ...child, type: 'link', w: 1, h: 1, col: slot.col, row: slot.row });
+            await persistGroups(); renderSlides(); openFolderDialog(folder, groupIdx);
+          },
+        })
+      );
+    }),
+    el('div', { class: 'atom-folder-dialog-child', onClick: () => { closeFolderDialog(); openItemDrawer({ groupIdx, targetFolder: folder }); } },
+      el('div', { class: 'atom-folder-dialog-icon', style: 'border-style:dashed;font-size:1.5rem;', text: '+' }),
+      el('span', { class: 'atom-folder-dialog-label', text: '添加图标' })
+    )
+  );
+  const backdrop = el('div', { class: 'atom-folder-dialog-backdrop', onClick: (e) => { if (e.target === backdrop) closeFolderDialog(); } }, titleInput, grid);
   document.body.appendChild(backdrop);
   folderDialogEl = backdrop;
 }
@@ -614,9 +579,6 @@ function openItemDrawer({ groupIdx = activeGroupIndex, editingItem = null, targe
   const isEdit = Boolean(editingItem);
   const titleText = isEdit ? '编辑图标' : targetFolder ? `添加到「${targetFolder.title}」` : `添加图标到「${groups[groupIdx]?.name || '当前分组'}」`;
   const body = createDrawer(titleText);
-  let tab = isEdit ? 'custom' : 'store';
-  const tabsRow = el('div', { class: 'rb-drawer-tabs' });
-  const pane = el('div', { style: 'display:flex;flex-direction:column;gap:10px;' });
   const addItemToTarget = async (payload) => {
     const group = groups[groupIdx];
     if (isEdit) Object.assign(editingItem, payload);
@@ -630,142 +592,26 @@ function openItemDrawer({ groupIdx = activeGroupIndex, editingItem = null, targe
     renderSlides();
     toast.success(isEdit ? '已保存修改' : `已添加 ${payload.title}`);
   };
-  const renderTab = () => {
-    tabsRow.textContent = '';
-    pane.textContent = '';
-    if (!isEdit) {
-      [['store', '图标商店'], ['custom', '自定义添加']].forEach(([id, label]) => {
-        tabsRow.appendChild(el('button', { type: 'button', class: `rb-drawer-tab${tab === id ? ' is-active' : ''}`, text: label, onClick: () => { tab = id; renderTab(); } }));
-      });
-    }
-    if (tab === 'store') {
-      const grid = el('div', { class: 'rb-store-grid' });
-      const renderStore = (q = '') => {
-        grid.textContent = '';
-        const needle = q.trim().toLowerCase();
-        ICON_STORE.filter((p) => !needle || p.title.toLowerCase().includes(needle) || p.url.toLowerCase().includes(needle)).forEach((preset) => {
-          const box = el('div', { style: 'width:24px;height:24px;display:flex;align-items:center;justify-content:center;' });
-          renderLinkVisual(box, { title: preset.title, url: preset.url, iconKey: preset.faviconOnly ? undefined : preset.key });
-          grid.appendChild(el('button', {
-            type: 'button', class: 'rb-store-card',
-            onClick: () => addItemToTarget({ title: preset.title, url: preset.url, iconKey: preset.faviconOnly ? undefined : preset.key, iconType: preset.faviconOnly ? 'favicon' : 'preset' }),
-          }, box, el('span', { text: preset.title })));
-        });
-      };
-      const search = el('input', { type: 'text', class: 'rb-field-input', placeholder: '搜索图标...', onInput: () => renderStore(search.value) });
-      renderStore();
-      pane.append(search, grid);
-      return;
-    }
-    const previewTile = el('div', { class: 'atom-editor-preview-tile' });
-    const urlInput = el('input', { type: 'text', class: 'rb-field-input', placeholder: '图标网址，例如 https://github.com', value: editingItem?.url || '' });
-    const smartFetchBtn = el('button', { type: 'button', class: 'site-meta-fetch-btn', text: '✨ 识别', title: '自动获取站点名称与多源高清图标' });
-    const titleInput = el('input', { type: 'text', class: 'rb-field-input', maxLength: 64, placeholder: '网站名称（留空自动智能提取）', value: editingItem?.title || '' });
-    const descInput = el('input', { type: 'text', class: 'rb-field-input', maxLength: 100, placeholder: '图标描述（可选，悬停时气泡展示）', value: editingItem?.description || '' });
-    let userEditedTitle = Boolean(editingItem?.title);
-    let iconMode = editingItem?.iconType === 'color' ? 'color' : editingItem?.iconType === 'custom' ? 'custom' : 'favicon';
-    let iconTextVal = editingItem?.iconText || '';
-    let selectedColor = editingItem?.colorBg || resolveTileStyle(editingItem || {}).bg || '#00aefd';
-    let uploadedDataUrl = editingItem?.customIcon || '';
-    let discoveredCandidates = [];
-    let fetchDebounce = 0;
-    const candidatesBox = el('div', { class: 'site-meta-candidates' });
-    const updatePreview = () => renderLinkVisual(previewTile, {
-      title: titleInput.value.trim() || fallbackTitleFromUrl(sanitizeUrl(urlInput.value)) || 'App',
-      url: sanitizeUrl(urlInput.value || 'https://example.com'),
-      iconType: iconMode, iconKey: iconMode === 'favicon' ? editingItem?.iconKey : undefined,
-      iconText: iconTextVal, colorBg: selectedColor, customIcon: uploadedDataUrl,
-    });
-    const renderCandidates = () => renderCandidateGrid(candidatesBox, discoveredCandidates, iconMode === 'custom' ? uploadedDataUrl : '', (cand) => {
-      iconMode = 'custom'; uploadedDataUrl = cand.sourceUrl; renderMode(); renderCandidates(); updatePreview();
-    });
-    const runSmartDiscover = async () => {
-      const safe = sanitizeUrl(urlInput.value);
-      if (!isValidUrl(safe)) return;
-      smartFetchBtn.disabled = true; smartFetchBtn.textContent = '识别中…';
-      try {
-        const { title, candidates } = await discoverAllCandidatesForPicker(safe);
-        if (!userEditedTitle && title) titleInput.value = clampFormTitle(title);
-        discoveredCandidates = candidates;
-        if (candidates.length > 0 && iconMode === 'favicon' && !uploadedDataUrl) {
-          iconMode = 'custom'; uploadedDataUrl = candidates[0].sourceUrl; renderMode();
-        } else if (candidates.length === 0 && !editingItem) {
-          iconMode = 'color'; renderMode();
-        }
-        renderCandidates(); updatePreview();
-      } catch { /* ignore */ } finally {
-        smartFetchBtn.disabled = false; smartFetchBtn.textContent = '✨ 识别';
-      }
-    };
-    smartFetchBtn.onclick = runSmartDiscover;
-    titleInput.addEventListener('input', () => { userEditedTitle = titleInput.value.trim().length > 0; updatePreview(); });
-    urlInput.addEventListener('input', () => {
-      updatePreview();
-      clearTimeout(fetchDebounce);
-      if (!isEdit) fetchDebounce = window.setTimeout(() => { if (isValidUrl(sanitizeUrl(urlInput.value))) runSmartDiscover(); }, 650);
-    });
-    const modeRow = el('div', { class: 'rb-mode-pills' });
-    const extra = el('div', { style: 'display:flex;flex-direction:column;gap:8px;' });
-    const renderMode = () => {
-      modeRow.textContent = ''; extra.textContent = '';
-      [['favicon', '在线图标'], ['color', '文字图标'], ['custom', '本地上传']].forEach(([m, label]) => {
-        modeRow.appendChild(el('button', { type: 'button', class: `rb-mode-pill${iconMode === m ? ' is-active' : ''}`, text: label, onClick: () => { iconMode = m; renderMode(); updatePreview(); } }));
-      });
-      if (iconMode === 'color') {
-        const textInp = el('input', { type: 'text', maxLength: 10, class: 'rb-field-input', placeholder: '图标文字（如 DS / 笔记，留空用标题）', value: iconTextVal, onInput: () => { iconTextVal = textInp.value; updatePreview(); } });
-        extra.appendChild(textInp);
-      } else if (iconMode === 'custom') {
-        const file = el('input', {
-          type: 'file', accept: 'image/*', class: 'rb-field-input',
-          onChange: () => {
-            const f = file.files?.[0];
-            if (!f) return;
-            const reader = new FileReader();
-            reader.onload = () => { uploadedDataUrl = String(reader.result || ''); updatePreview(); };
-            reader.readAsDataURL(f);
-          },
-        });
-        extra.appendChild(file);
-      }
-      const nativePicker = el('input', {
-        type: 'color', class: 'atom-color-picker-native', title: '自定义背景色',
-        value: /^#[0-9a-f]{6}$/i.test(selectedColor) ? selectedColor : '#38bdf8',
-        onInput: () => { selectedColor = nativePicker.value; updatePreview(); },
-      });
-      extra.appendChild(el('div', { class: 'atom-color-grid-28' },
-        ...SOLID_COLORS.map((hex) => el('button', {
-          type: 'button', class: `rb-color-swatch${selectedColor.toLowerCase() === hex.toLowerCase() ? ' is-active' : ''}`,
-          style: { background: hex }, onClick: () => { selectedColor = hex; renderMode(); updatePreview(); },
-        })),
-        nativePicker
-      ));
-    };
-    renderMode(); updatePreview();
-    pane.append(
-      el('div', { class: 'atom-editor-preview-wrap' }, previewTile),
-      el('div', { class: 'site-meta-url-row' }, urlInput, smartFetchBtn),
-      titleInput, descInput, candidatesBox, modeRow, extra,
-      el('button', {
-        type: 'button', class: 'rb-primary-btn', text: isEdit ? '保存' : '添加到桌面',
-        onClick: async () => {
-          const safe = sanitizeUrl(urlInput.value);
-          if (!isValidUrl(safe)) { toast.error('请输入有效的网址'); return; }
-          await addItemToTarget({
-            title: clampFormTitle(titleInput.value.trim() || fallbackTitleFromUrl(safe) || 'Site'),
-            url: safe, description: descInput.value.trim(), iconType: iconMode,
-            iconKey: iconMode === 'favicon' ? editingItem?.iconKey : undefined,
-            iconText: iconMode === 'color' ? iconTextVal.trim() : undefined,
-            colorBg: selectedColor, customIcon: iconMode === 'custom' ? uploadedDataUrl : undefined,
-          });
-          closeDrawer();
-          if (targetFolder) openFolderDialog(targetFolder, groupIdx);
-        },
-      })
-    );
-  };
-  if (!isEdit) body.appendChild(tabsRow);
-  body.appendChild(pane);
-  renderTab();
+  mountIconEditorDrawer({
+    body,
+    editingItem,
+    renderIcon: renderLinkVisual,
+    withDescription: true,
+    withPreview: true,
+    submitLabel: isEdit ? '保存' : '添加到桌面',
+    onInvalidUrl: () => toast.error('请输入有效的网址'),
+    onPickPreset: (preset) => addItemToTarget({
+      title: preset.title,
+      url: preset.url,
+      iconKey: preset.faviconOnly ? undefined : preset.key,
+      iconType: preset.faviconOnly ? 'favicon' : 'preset',
+    }),
+    onSave: async (payload) => {
+      await addItemToTarget(payload);
+      closeDrawer();
+      if (targetFolder) openFolderDialog(targetFolder, groupIdx);
+    },
+  });
 }
 function openCategoryManagerDrawer() {
   const body = createDrawer('编辑分类栏');
