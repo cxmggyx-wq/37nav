@@ -27,6 +27,7 @@ import {
   collectFullSnapshot, applyFullSnapshot,
   pushToGist, fetchFromGist, restoreFromGistSnapshot,
   pushToCloudflareKv, fetchFromCloudflareKv, restoreFromCloudflareSnapshot,
+  pushToCloudflareR2, fetchFromCloudflareR2, restoreFromCloudflareR2,
 } from '../modules/cloud-sync.js';
 import { pickAndImportBookmarksFile } from '../modules/bookmark-import.js';
 
@@ -616,11 +617,11 @@ function buildAboutTab() {
     )
   );
 
-  // 跨设备私有云同步卡片（支持 Cloudflare KV 与 GitHub Gist 双通道）
+  // 跨设备私有云同步卡片（支持 Cloudflare R2 / Cloudflare KV / GitHub Gist 三通道）
   const syncCfg = loadSyncConfig();
-  let syncProvider = syncCfg.provider || 'cf';
+  let syncProvider = ['r2', 'cf', 'gist'].includes(syncCfg.provider) ? syncCfg.provider : 'r2';
   const fmtSyncTime = (iso, action) => {
-    if (!iso) return '尚未同步 · 密钥/同步码仅保存在本机浏览器';
+    if (!iso) return '尚未同步 · 同步码与密钥仅保存在本机浏览器';
     try {
       const s = new Date(iso).toLocaleString('zh-CN', { hour12: false });
       return `上次${action === 'pull' ? '拉取' : '上传'}：${s}`;
@@ -628,7 +629,7 @@ function buildAboutTab() {
   };
   const syncStatusEl = el('div', { class: 'cloud-sync-status', text: fmtSyncTime(syncCfg.lastSyncAt, syncCfg.lastAction) });
 
-  // Cloudflare KV 字段
+  // Cloudflare R2 & KV 共用个人同步码
   const cfKeyInput = el('input', {
     type: 'password',
     class: 'cloud-sync-input',
@@ -651,18 +652,25 @@ function buildAboutTab() {
       toast.success('已生成同步码并复制到剪贴板，请妥善保存');
     },
   });
+  const r2EndpointInput = el('input', {
+    type: 'text',
+    class: 'cloud-sync-input',
+    placeholder: 'R2 同步接口地址（默认 /api/r2-sync）',
+    value: syncCfg.r2Endpoint || '/api/r2-sync',
+    autocomplete: 'off',
+    onChange: () => saveSyncConfig({ r2Endpoint: r2EndpointInput.value.trim() || '/api/r2-sync' }),
+  });
   const cfEndpointInput = el('input', {
     type: 'text',
     class: 'cloud-sync-input',
-    placeholder: '同步接口地址（默认 /api/sync）',
+    placeholder: 'KV 同步接口地址（默认 /api/sync）',
     value: syncCfg.cfEndpoint || '/api/sync',
     autocomplete: 'off',
     onChange: () => saveSyncConfig({ cfEndpoint: cfEndpointInput.value.trim() || '/api/sync' }),
   });
-  const cfFields = el('div', { class: 'cloud-sync-fields' },
-    el('div', { class: 'cloud-sync-key-row' }, cfKeyInput, cfGenBtn),
-    cfEndpointInput
-  );
+  const r2HintEl = el('div', { class: 'cloud-sync-status', text: '✨ R2 支持连同本地上传的图片/视频壁纸一起同步（最大 50MB）' });
+  const cfKeyRow = el('div', { class: 'cloud-sync-key-row' }, cfKeyInput, cfGenBtn);
+  const cfFields = el('div', { class: 'cloud-sync-fields' }, cfKeyRow, r2EndpointInput, cfEndpointInput, r2HintEl);
 
   // GitHub Gist 字段
   const tokenInput = el('input', {
@@ -683,16 +691,22 @@ function buildAboutTab() {
   });
   const gistFields = el('div', { class: 'cloud-sync-fields' }, tokenInput, gistIdInput);
 
-  const cfTabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '☁️ Cloudflare KV' });
-  const gistTabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '🐙 GitHub Gist' });
+  const r2TabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '🪣 CF R2' });
+  const cfTabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '☁️ CF KV' });
+  const gistTabBtn = el('button', { type: 'button', class: 'cloud-sync-tab', text: '🐙 Gist' });
   const switchProvider = (next) => {
-    syncProvider = next === 'gist' ? 'gist' : 'cf';
+    syncProvider = ['r2', 'cf', 'gist'].includes(next) ? next : 'r2';
     saveSyncConfig({ provider: syncProvider });
+    r2TabBtn.classList.toggle('is-active', syncProvider === 'r2');
     cfTabBtn.classList.toggle('is-active', syncProvider === 'cf');
     gistTabBtn.classList.toggle('is-active', syncProvider === 'gist');
-    cfFields.style.display = syncProvider === 'cf' ? '' : 'none';
+    cfFields.style.display = syncProvider === 'gist' ? 'none' : '';
+    r2EndpointInput.style.display = syncProvider === 'r2' ? '' : 'none';
+    r2HintEl.style.display = syncProvider === 'r2' ? '' : 'none';
+    cfEndpointInput.style.display = syncProvider === 'cf' ? '' : 'none';
     gistFields.style.display = syncProvider === 'gist' ? '' : 'none';
   };
+  r2TabBtn.onclick = () => switchProvider('r2');
   cfTabBtn.onclick = () => switchProvider('cf');
   gistTabBtn.onclick = () => switchProvider('gist');
   switchProvider(syncProvider);
@@ -705,7 +719,12 @@ function buildAboutTab() {
     pushBtn.disabled = true; pullBtn.disabled = true;
     pushBtn.textContent = '上传中…';
     try {
-      if (syncProvider === 'cf') {
+      if (syncProvider === 'r2') {
+        const res = await pushToCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value });
+        syncStatusEl.textContent = fmtSyncTime(res.syncedAt, 'push');
+        const extra = res.mediaUploaded ? `（含 ${(res.mediaSize / 1048576).toFixed(1)}MB 壁纸媒体）` : '';
+        toast.success(`已同步到 Cloudflare R2${extra} ✓`);
+      } else if (syncProvider === 'cf') {
         const res = await pushToCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value });
         syncStatusEl.textContent = fmtSyncTime(res.syncedAt, 'push');
         toast.success('已同步最新配置到 Cloudflare KV ✓');
@@ -728,7 +747,19 @@ function buildAboutTab() {
     pushBtn.disabled = true; pullBtn.disabled = true;
     pullBtn.textContent = '拉取中…';
     try {
-      if (syncProvider === 'cf') {
+      if (syncProvider === 'r2') {
+        const { snapshot, exportedAt, hasMedia, mediaSize } = await fetchFromCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value });
+        const timeLabel = exportedAt ? new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }) : '未知时间';
+        const mediaNote = hasMedia ? `（含 ${(mediaSize / 1048576).toFixed(1)}MB 本地壁纸媒体）` : '';
+        const ok = await askConfirm(`检测到 Cloudflare R2 云端备份（更新时间：${timeLabel}）${mediaNote}。恢复将覆盖本机当前配置、桌面图标、待办与便签，是否继续？`, {
+          title: '从 Cloudflare R2 恢复', confirmLabel: '立即恢复', danger: true,
+        });
+        if (ok) {
+          await restoreFromCloudflareR2({ syncKey: cfKeyInput.value, endpoint: r2EndpointInput.value, snapshot, hasMedia });
+          toast.success('R2 云端数据已恢复，正在刷新…');
+          setTimeout(() => location.reload(), 900);
+        }
+      } else if (syncProvider === 'cf') {
         const { snapshot, exportedAt } = await fetchFromCloudflareKv({ syncKey: cfKeyInput.value, endpoint: cfEndpointInput.value });
         const timeLabel = exportedAt ? new Date(exportedAt).toLocaleString('zh-CN', { hour12: false }) : '未知时间';
         const ok = await askConfirm(`检测到 Cloudflare KV 云端备份（更新时间：${timeLabel}）。恢复将覆盖本机当前配置、桌面图标、待办与便签，是否继续？`, {
@@ -762,7 +793,7 @@ function buildAboutTab() {
 
   const cloudCard = el('div', { class: 'settings-card cloud-sync-card' },
     sectionTitle('跨设备私有云同步'),
-    el('div', { class: 'cloud-sync-tabs' }, cfTabBtn, gistTabBtn),
+    el('div', { class: 'cloud-sync-tabs' }, r2TabBtn, cfTabBtn, gistTabBtn),
     cfFields,
     gistFields,
     el('div', { class: 'cloud-sync-actions' }, pushBtn, pullBtn),

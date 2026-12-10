@@ -43,13 +43,11 @@
 1. 将本仓库推送至 GitHub；
 2. 在 Cloudflare Dashboard 选择 **Workers & Pages → 创建 → Pages → 连接到 Git**，选择你的仓库；
 3. 构建命令留空，构建输出目录填写 `.`（根目录），保存部署（`_headers` 与 `functions/api/sync.js` 会自动生效）；
-4. **开启跨设备 KV 云同步**（30 秒完成）：
-   - 在 Cloudflare Dashboard → **存储和数据库 → KV** 中新建一个命名空间（例如 `37nav-sync`）；
-   - 进入你的 Pages 项目 → **设置 → 绑定（Bindings）→ 添加 → KV 命名空间**：
-     - 变量名称填写：**`NAV_SYNC_KV`**
-     - KV 命名空间选择刚创建的 `37nav-sync`
+4. **开启跨设备 KV / R2 云同步**（30 秒完成）：
+   - **Cloudflare R2（推荐，支持同步本地上传的图片/视频壁纸，最大 50MB）**：创建 R2 存储桶 `37nav-sync`，在 Pages 项目 **设置 → 绑定 → R2 存储桶** 添加变量名 **`NAV_SYNC_R2`**；
+   - **Cloudflare KV（轻量配置同步）**：创建 KV 命名空间 `37nav-sync`，在 Pages 项目 **设置 → 绑定 → KV 命名空间** 添加变量名 **`NAV_SYNC_KV`**；
    - （可选）在环境变量中添加 `SYNC_SALT` 作为自定义哈希盐值；
-   - 重新部署一次即可在页面的「**偏好设置 → 关于 → 跨设备私有云同步 → Cloudflare KV**」中生成个人同步码并跨设备同步。
+   - 重新部署后即可在「**偏好设置 → 关于 → 跨设备私有云同步**」中自由切换 **CF R2 / CF KV / GitHub Gist** 三种同步方式。
 
 ### 2. Cloudflare Workers Static Assets
 项目根目录已包含 [wrangler.jsonc](./wrangler.jsonc)，安装 Wrangler 后执行：

@@ -1,4 +1,6 @@
-// 37°NAV — GitHub Gist 私有云同步引擎（零后端跨设备同步，Token 仅存本地不上传）
+// 37°NAV — 三通道私有云同步引擎（Cloudflare R2 对象存储 / Cloudflare KV / GitHub Gist）
+import { getVideoBlob, saveVideoBlob, deleteVideoBlob } from './video-store.js';
+
 const SYNC_CFG_KEY = '37nav_cloud_sync_v1';
 const GIST_FILENAME = '37nav-sync-backup.json';
 const EXTRA_LOCAL_KEYS = [
@@ -12,17 +14,19 @@ const EXTRA_LOCAL_KEYS = [
 export function loadSyncConfig() {
   try {
     const raw = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || '{}');
+    const provider = ['r2', 'cf', 'gist'].includes(raw.provider) ? raw.provider : 'r2';
     return {
-      provider: raw.provider === 'gist' ? 'gist' : 'cf',
+      provider,
       token: typeof raw.token === 'string' ? raw.token.trim() : '',
       gistId: typeof raw.gistId === 'string' ? raw.gistId.trim() : '',
       cfSyncKey: typeof raw.cfSyncKey === 'string' ? raw.cfSyncKey.trim() : '',
       cfEndpoint: typeof raw.cfEndpoint === 'string' && raw.cfEndpoint.trim() ? raw.cfEndpoint.trim() : '/api/sync',
+      r2Endpoint: typeof raw.r2Endpoint === 'string' && raw.r2Endpoint.trim() ? raw.r2Endpoint.trim() : '/api/r2-sync',
       lastSyncAt: typeof raw.lastSyncAt === 'string' ? raw.lastSyncAt : '',
       lastAction: typeof raw.lastAction === 'string' ? raw.lastAction : '',
     };
   } catch {
-    return { provider: 'cf', token: '', gistId: '', cfSyncKey: '', cfEndpoint: '/api/sync', lastSyncAt: '', lastAction: '' };
+    return { provider: 'r2', token: '', gistId: '', cfSyncKey: '', cfEndpoint: '/api/sync', r2Endpoint: '/api/r2-sync', lastSyncAt: '', lastAction: '' };
   }
 }
 
@@ -265,6 +269,109 @@ export async function restoreFromCloudflareSnapshot(snapshot) {
   await applyFullSnapshot(snapshot);
   saveSyncConfig({
     provider: 'cf',
+    lastSyncAt: new Date().toISOString(),
+    lastAction: 'pull',
+  });
+}
+
+function normalizeR2Endpoint(raw) {
+  const s = String(raw || '').trim();
+  return s || '/api/r2-sync';
+}
+
+function appendQuery(url, pair) {
+  return url.includes('?') ? `${url}&${pair}` : `${url}?${pair}`;
+}
+
+export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = true }) {
+  const cleanKey = String(syncKey || '').trim();
+  if (cleanKey.length < 8) throw new Error('个人同步码长度至少需要 8 位，建议点击「生成」创建高强度同步码');
+
+  const url = normalizeR2Endpoint(endpoint);
+  const snapshot = await collectFullSnapshot();
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-Sync-Key': cleanKey },
+    body: JSON.stringify(snapshot),
+  });
+  const data = await parseCfJson(res);
+
+  let mediaUploaded = false;
+  let mediaSize = 0;
+  if (includeMedia) {
+    const blob = await getVideoBlob();
+    const usesLocalMedia = snapshot.preferences?.wallpaperUrl === '__local_video__';
+    if (blob && usesLocalMedia) {
+      const mRes = await fetch(appendQuery(url, 'type=media'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': blob.type || 'application/octet-stream',
+          'X-Sync-Key': cleanKey,
+        },
+        body: blob,
+      });
+      const mData = await parseCfJson(mRes);
+      mediaUploaded = true;
+      mediaSize = mData.mediaSize || blob.size || 0;
+    } else {
+      await fetch(appendQuery(url, 'type=media'), {
+        method: 'DELETE',
+        headers: { 'X-Sync-Key': cleanKey },
+      }).catch(() => {});
+    }
+  }
+
+  const syncedAt = data.updatedAt || snapshot._meta.exportedAt;
+  saveSyncConfig({
+    provider: 'r2',
+    cfSyncKey: cleanKey,
+    r2Endpoint: url,
+    lastSyncAt: syncedAt,
+    lastAction: 'push',
+  });
+  return { syncedAt, mediaUploaded, mediaSize };
+}
+
+export async function fetchFromCloudflareR2({ syncKey, endpoint }) {
+  const cleanKey = String(syncKey || '').trim();
+  if (cleanKey.length < 8) throw new Error('请先填写 8 位以上的个人同步码');
+
+  const url = normalizeR2Endpoint(endpoint);
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { 'X-Sync-Key': cleanKey },
+  });
+  const data = await parseCfJson(res);
+  const snapshot = data.snapshot;
+  if (!snapshot?._meta || (snapshot._meta.app !== '37°NAV' && snapshot._meta.app !== 'Acrylic')) {
+    throw new Error('云端数据格式无效，不是 37°NAV 备份');
+  }
+  saveSyncConfig({ provider: 'r2', cfSyncKey: cleanKey, r2Endpoint: url });
+  return {
+    snapshot,
+    exportedAt: data.updatedAt || snapshot._meta.exportedAt || '',
+    hasMedia: Boolean(data.hasMedia),
+    mediaSize: data.mediaSize || 0,
+  };
+}
+
+export async function restoreFromCloudflareR2({ syncKey, endpoint, snapshot, hasMedia }) {
+  await applyFullSnapshot(snapshot);
+  const url = normalizeR2Endpoint(endpoint);
+  if (hasMedia && snapshot.preferences?.wallpaperUrl === '__local_video__') {
+    const mRes = await fetch(appendQuery(url, 'type=media'), {
+      method: 'GET',
+      headers: { 'X-Sync-Key': String(syncKey || '').trim() },
+    });
+    if (mRes.ok) {
+      const blob = await mRes.blob();
+      if (blob.size > 0) await saveVideoBlob(blob);
+    }
+  } else {
+    await deleteVideoBlob();
+  }
+  saveSyncConfig({
+    provider: 'r2',
     lastSyncAt: new Date().toISOString(),
     lastAction: 'pull',
   });
