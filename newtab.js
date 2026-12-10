@@ -7,7 +7,6 @@ import { initClock } from './modules/clock.js';
 import { initSearch } from './modules/search.js';
 import { initRainbowDock } from './modules/rainbow-dock.js';
 import { initAtomLayout } from './modules/atom-layout.js';
-import { initTasks } from './modules/tasks.js';
 import { Prefs } from './modules/storage.js';
 import { DOM } from './modules/dom.js';
 import { bus } from './modules/event-bus.js';
@@ -46,22 +45,22 @@ async function boot() {
   root.setProperty('--quicklinks-bottom', UI_CONFIG.quicklinksBottom);
   root.setProperty('--sidebar-left', UI_CONFIG.sidebarLeft);
 
-  // 第一阶段：首屏核心 UI 并行极速渲染（不等待外部壁纸/天气/名言网络请求）
-  await initI18n();
+  // 第一阶段：首屏核心 UI 全并行极速渲染（不等待外部壁纸/天气/名言/隐藏面板）
   await Promise.all([
+    initI18n(),
     initPreferences(),
     initClock(),
     initSearch(),
     initRainbowDock(),
     initAtomLayout(),
-    initTasks(),
   ]);
 
-  // 立即点亮首屏，消除壁纸加载期间的长时间黑屏等待
-  requestAnimationFrame(() => document.body?.classList.add('acrylic-loaded'));
+  // 立即点亮首屏，消除冷启动等待感
+  document.body?.classList.add('acrylic-loaded');
 
-  // 第二阶段：背景壁纸、天气、每日一言与可选着色器异步非阻塞挂载
+  // 第二阶段：背景壁纸、待办、天气、每日一言与可选着色器异步非阻塞挂载
   void initBackground().catch(() => {});
+  void import('./modules/tasks.js').then(({ initTasks }) => initTasks()).catch(() => {});
   void Prefs.get('shaderBg').then(async (bg) => {
     if (bg && bg !== 'none') {
       const { initShaderBackground } = await import('./modules/shaders.js');

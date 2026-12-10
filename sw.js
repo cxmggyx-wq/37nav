@@ -1,5 +1,5 @@
 // 37°NAV — PWA Service Worker（核心静态资源 SWR 零延迟秒开 + 媒体离线缓存）
-const CORE_CACHE = '37nav-core-v5';
+const CORE_CACHE = '37nav-core-v6';
 const MEDIA_CACHE = '37nav-media-v1';
 const MAX_MEDIA_ENTRIES = 48;
 

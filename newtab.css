@@ -72,7 +72,7 @@ img { display: block; max-width: 100%; }
 #bg-overlay { position: fixed; inset: 0; z-index: 2; pointer-events: none; transition: opacity 0.4s ease; }
 #app-body.has-wallpaper #bg-overlay { background: radial-gradient(ellipse at 50% 55%, rgba(96, 165, 250, var(--bg-center-glow)) 0%, transparent 46%), radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, calc(var(--bg-darken) * var(--bg-vignette))) 100%), linear-gradient(to bottom, rgba(0, 0, 0, calc(var(--bg-darken) * 0.55)) 0%, rgba(0, 0, 0, calc(var(--bg-darken) * 0.98)) 100%); }
 #bg-layer.wp-fade-out + #bg-overlay, #bg-overlay.wp-fade-out { opacity: 0 !important; }
-#bg-grain { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: var(--bg-grain-opacity); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='1'/%3E%3C/svg%3E"); }
+#bg-grain { position: fixed; inset: 0; z-index: 3; pointer-events: none; contain: strict; opacity: var(--bg-grain-opacity); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='1' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); }
 
 .anim-hidden { opacity: 0; }
 .anim-clock, .anim-greeting, .anim-search { will-change: opacity, transform; }
@@ -81,10 +81,9 @@ img { display: block; max-width: 100%; }
 @keyframes nav-rise { from { transform: translateY(14px); } to { transform: translateY(0); } }
 @keyframes nav-scale { from { transform: scale(0.94); } to { transform: scale(1); } }
 @keyframes nav-cover-out { from { opacity: 1; } to { opacity: 0; } }
-body.acrylic-loaded .anim-clock { animation: nav-fade 520ms ease 180ms both, nav-drop 620ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both; }
-body.acrylic-loaded .anim-greeting { animation: nav-fade 520ms ease 360ms both, nav-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) 360ms both; }
-body.acrylic-loaded .anim-search { animation: nav-fade 520ms ease 460ms both, nav-scale 600ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both; }
-.fade-in-from-black::after { content: ''; position: fixed; inset: 0; background: #000; z-index: 2147483647; animation: nav-cover-out 750ms ease 120ms forwards; pointer-events: none; }
+body.acrylic-loaded .anim-clock { animation: nav-fade 180ms ease 0ms both, nav-drop 220ms cubic-bezier(0.16, 1, 0.3, 1) 0ms both; }
+body.acrylic-loaded .anim-search { animation: nav-fade 180ms ease 30ms both, nav-scale 220ms cubic-bezier(0.16, 1, 0.3, 1) 30ms both; }
+body.acrylic-loaded .anim-greeting { animation: nav-fade 180ms ease 60ms both, nav-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both; }
 
 #app-body.theme-midnight { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(56, 117, 223, 0.2), transparent 50%), linear-gradient(168deg, #050b18, #0d1933); }
 #app-body.theme-deep-blue { --theme-background: radial-gradient(ellipse at 30% 70%, rgba(14, 50, 100, 0.24), transparent 55%), linear-gradient(160deg, #021b37, #0e1421); }

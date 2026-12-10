@@ -100,9 +100,33 @@ function applyVisibility(immediate = false) {
   });
 }
 
+const FONT_URLS = Object.freeze({
+  poppins:    'https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap',
+  gloria:     'https://fonts.googleapis.com/css2?family=Gloria+Hallelujah&display=swap',
+  silkscreen: 'https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap',
+});
+const loadedFonts = new Set();
+
+function ensureWebFont(fontId) {
+  const url = FONT_URLS[fontId];
+  if (!url || loadedFonts.has(fontId)) return;
+  loadedFonts.add(fontId);
+  const inject = () => {
+    if (document.querySelector(`link[data-font-id="${fontId}"]`)) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = url;
+    link.dataset.fontId = fontId;
+    document.head.appendChild(link);
+  };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(inject, { timeout: 1500 });
+  else window.setTimeout(inject, 300);
+}
+
 function applyFont(fontId) {
   const family = FONT_STACKS[fontId] || FONT_STACKS.poppins;
   document.documentElement.style.setProperty('--dashboard-font-family', family);
+  if (fontId && fontId !== 'system') ensureWebFont(fontId);
 }
 
 function tagEditableNodes() {
