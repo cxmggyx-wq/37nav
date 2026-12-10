@@ -209,6 +209,71 @@ function normalizeCfEndpoint(raw) {
   return s || '/api/sync';
 }
 
+async function parseAuthJson(res) {
+  const ct = res.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) {
+    throw new Error('当前环境未启用 Cloudflare Pages Function（请访问线上站点使用邮箱免密登录）');
+  }
+  const data = await res.json();
+  if (!res.ok || data?.ok === false) {
+    throw new Error(data?.error || `认证请求失败（HTTP ${res.status}）`);
+  }
+  return data;
+}
+
+export async function getAuthSession() {
+  try {
+    const res = await fetch('/api/auth', { method: 'GET', credentials: 'same-origin' });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return { available: false, loggedIn: false, email: '', mailConfigured: false };
+    const data = await res.json();
+    return {
+      available: true,
+      loggedIn: Boolean(data?.loggedIn),
+      email: typeof data?.email === 'string' ? data.email : '',
+      mailConfigured: Boolean(data?.mailConfigured),
+    };
+  } catch {
+    return { available: false, loggedIn: false, email: '', mailConfigured: false };
+  }
+}
+
+export async function sendEmailOtp(email) {
+  const clean = String(email || '').trim();
+  if (!clean) throw new Error('请先输入邮箱地址');
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'send', email: clean }),
+  });
+  return parseAuthJson(res);
+}
+
+export async function verifyEmailOtp(email, code) {
+  const cleanEmail = String(email || '').trim();
+  const cleanCode = String(code || '').trim();
+  if (!cleanEmail) throw new Error('请先输入邮箱地址');
+  if (!/^\d{6}$/.test(cleanCode)) throw new Error('请输入 6 位数字验证码');
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'verify', email: cleanEmail, code: cleanCode }),
+  });
+  return parseAuthJson(res);
+}
+
+export async function logoutEmailSession() {
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'logout' }),
+  });
+  return parseAuthJson(res);
+}
+
 async function parseCfJson(res) {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
@@ -221,25 +286,32 @@ async function parseCfJson(res) {
   return data;
 }
 
-export async function pushToCloudflareKv({ syncKey, endpoint }) {
-  const cleanKey = String(syncKey || '').trim();
-  if (cleanKey.length < 8) throw new Error('个人同步码长度至少需要 8 位，建议点击「生成」创建高强度同步码');
+function buildCfHeaders({ syncKey, useSession = false, contentType = '' }) {
+  const headers = {};
+  if (contentType) headers['Content-Type'] = contentType;
+  if (!useSession) {
+    const cleanKey = String(syncKey || '').trim();
+    if (cleanKey.length < 8) throw new Error('请先登录邮箱，或填写 8 位以上的个人同步码');
+    headers['X-Sync-Key'] = cleanKey;
+  }
+  return headers;
+}
 
+export async function pushToCloudflareKv({ syncKey, endpoint, useSession = false }) {
+  const headers = buildCfHeaders({ syncKey, useSession, contentType: 'application/json' });
   const url = normalizeCfEndpoint(endpoint);
   const snapshot = await collectFullSnapshot();
   const res = await fetch(url, {
     method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Sync-Key': cleanKey,
-    },
+    credentials: 'same-origin',
+    headers,
     body: JSON.stringify(snapshot),
   });
   const data = await parseCfJson(res);
   const syncedAt = data.updatedAt || snapshot._meta.exportedAt;
   saveSyncConfig({
     provider: 'cf',
-    cfSyncKey: cleanKey,
+    ...(useSession ? {} : { cfSyncKey: String(syncKey || '').trim() }),
     cfEndpoint: url,
     lastSyncAt: syncedAt,
     lastAction: 'push',
@@ -247,21 +319,24 @@ export async function pushToCloudflareKv({ syncKey, endpoint }) {
   return { syncedAt };
 }
 
-export async function fetchFromCloudflareKv({ syncKey, endpoint }) {
-  const cleanKey = String(syncKey || '').trim();
-  if (cleanKey.length < 8) throw new Error('请先填写 8 位以上的个人同步码');
-
+export async function fetchFromCloudflareKv({ syncKey, endpoint, useSession = false }) {
+  const headers = buildCfHeaders({ syncKey, useSession });
   const url = normalizeCfEndpoint(endpoint);
   const res = await fetch(url, {
     method: 'GET',
-    headers: { 'X-Sync-Key': cleanKey },
+    credentials: 'same-origin',
+    headers,
   });
   const data = await parseCfJson(res);
   const snapshot = data.snapshot;
   if (!snapshot?._meta || (snapshot._meta.app !== '37°NAV' && snapshot._meta.app !== 'Acrylic')) {
     throw new Error('云端数据格式无效，不是 37°NAV 备份');
   }
-  saveSyncConfig({ provider: 'cf', cfSyncKey: cleanKey, cfEndpoint: url });
+  saveSyncConfig({
+    provider: 'cf',
+    ...(useSession ? {} : { cfSyncKey: String(syncKey || '').trim() }),
+    cfEndpoint: url,
+  });
   return { snapshot, exportedAt: data.updatedAt || snapshot._meta.exportedAt || '' };
 }
 
@@ -283,15 +358,14 @@ function appendQuery(url, pair) {
   return url.includes('?') ? `${url}&${pair}` : `${url}?${pair}`;
 }
 
-export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = true }) {
-  const cleanKey = String(syncKey || '').trim();
-  if (cleanKey.length < 8) throw new Error('个人同步码长度至少需要 8 位，建议点击「生成」创建高强度同步码');
-
+export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = true, useSession = false }) {
+  const headers = buildCfHeaders({ syncKey, useSession, contentType: 'application/json' });
   const url = normalizeR2Endpoint(endpoint);
   const snapshot = await collectFullSnapshot();
   const res = await fetch(url, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'X-Sync-Key': cleanKey },
+    credentials: 'same-origin',
+    headers,
     body: JSON.stringify(snapshot),
   });
   const data = await parseCfJson(res);
@@ -304,10 +378,8 @@ export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = tru
     if (blob && usesLocalMedia) {
       const mRes = await fetch(appendQuery(url, 'type=media'), {
         method: 'PUT',
-        headers: {
-          'Content-Type': blob.type || 'application/octet-stream',
-          'X-Sync-Key': cleanKey,
-        },
+        credentials: 'same-origin',
+        headers: buildCfHeaders({ syncKey, useSession, contentType: blob.type || 'application/octet-stream' }),
         body: blob,
       });
       const mData = await parseCfJson(mRes);
@@ -316,7 +388,8 @@ export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = tru
     } else {
       await fetch(appendQuery(url, 'type=media'), {
         method: 'DELETE',
-        headers: { 'X-Sync-Key': cleanKey },
+        credentials: 'same-origin',
+        headers: buildCfHeaders({ syncKey, useSession }),
       }).catch(() => {});
     }
   }
@@ -324,7 +397,7 @@ export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = tru
   const syncedAt = data.updatedAt || snapshot._meta.exportedAt;
   saveSyncConfig({
     provider: 'r2',
-    cfSyncKey: cleanKey,
+    ...(useSession ? {} : { cfSyncKey: String(syncKey || '').trim() }),
     r2Endpoint: url,
     lastSyncAt: syncedAt,
     lastAction: 'push',
@@ -332,21 +405,24 @@ export async function pushToCloudflareR2({ syncKey, endpoint, includeMedia = tru
   return { syncedAt, mediaUploaded, mediaSize };
 }
 
-export async function fetchFromCloudflareR2({ syncKey, endpoint }) {
-  const cleanKey = String(syncKey || '').trim();
-  if (cleanKey.length < 8) throw new Error('请先填写 8 位以上的个人同步码');
-
+export async function fetchFromCloudflareR2({ syncKey, endpoint, useSession = false }) {
+  const headers = buildCfHeaders({ syncKey, useSession });
   const url = normalizeR2Endpoint(endpoint);
   const res = await fetch(url, {
     method: 'GET',
-    headers: { 'X-Sync-Key': cleanKey },
+    credentials: 'same-origin',
+    headers,
   });
   const data = await parseCfJson(res);
   const snapshot = data.snapshot;
   if (!snapshot?._meta || (snapshot._meta.app !== '37°NAV' && snapshot._meta.app !== 'Acrylic')) {
     throw new Error('云端数据格式无效，不是 37°NAV 备份');
   }
-  saveSyncConfig({ provider: 'r2', cfSyncKey: cleanKey, r2Endpoint: url });
+  saveSyncConfig({
+    provider: 'r2',
+    ...(useSession ? {} : { cfSyncKey: String(syncKey || '').trim() }),
+    r2Endpoint: url,
+  });
   return {
     snapshot,
     exportedAt: data.updatedAt || snapshot._meta.exportedAt || '',
@@ -355,13 +431,14 @@ export async function fetchFromCloudflareR2({ syncKey, endpoint }) {
   };
 }
 
-export async function restoreFromCloudflareR2({ syncKey, endpoint, snapshot, hasMedia }) {
+export async function restoreFromCloudflareR2({ syncKey, endpoint, snapshot, hasMedia, useSession = false }) {
   await applyFullSnapshot(snapshot);
   const url = normalizeR2Endpoint(endpoint);
   if (hasMedia && snapshot.preferences?.wallpaperUrl === '__local_video__') {
     const mRes = await fetch(appendQuery(url, 'type=media'), {
       method: 'GET',
-      headers: { 'X-Sync-Key': String(syncKey || '').trim() },
+      credentials: 'same-origin',
+      headers: buildCfHeaders({ syncKey, useSession }),
     });
     if (mRes.ok) {
       const blob = await mRes.blob();

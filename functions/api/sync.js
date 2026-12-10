@@ -1,5 +1,6 @@
 // 37°NAV — Cloudflare Pages Function (/api/sync) + KV 跨设备私有云同步接口
 // 需在 Cloudflare Pages → 设置 → 绑定 中添加 KV 命名空间，变量名设为：NAV_SYNC_KV
+import { resolveSyncIdentity } from '../_shared/auth.js';
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB 上限
 
@@ -34,12 +35,6 @@ async function deriveKvKey(rawSyncKey, env) {
   return `sync:${hex}`;
 }
 
-function readSyncKey(request) {
-  const key = (request.headers.get('X-Sync-Key') || '').trim();
-  if (key.length < 8 || key.length > 128) return '';
-  return key;
-}
-
 function checkKvBinding(env) {
   if (!env?.NAV_SYNC_KV) {
     return jsonRes(
@@ -66,16 +61,21 @@ export async function onRequestGet({ request, env }) {
   const kvErr = checkKvBinding(env);
   if (kvErr) return kvErr;
 
-  const syncKey = readSyncKey(request);
-  if (!syncKey) {
-    return jsonRes({ ok: false, error: '同步码无效（长度需在 8～128 位之间）' }, 400, env);
+  const identity = await resolveSyncIdentity(request, env);
+  if (!identity) {
+    return jsonRes({ ok: false, error: '请先登录邮箱，或填写 8 位以上的个人同步码' }, 401, env);
   }
 
   try {
-    const kvKey = await deriveKvKey(syncKey, env);
+    const kvKey = await deriveKvKey(identity.key, env);
     const raw = await env.NAV_SYNC_KV.get(kvKey);
     if (!raw) {
-      return jsonRes({ ok: false, error: '该同步码下暂无云端备份，请先在原设备点击「上传到云端」' }, 404, env);
+      return jsonRes({
+        ok: false,
+        error: identity.mode === 'email'
+          ? '该邮箱账号下暂无云端备份，请先在原设备点击「上传到云端」'
+          : '该同步码下暂无云端备份，请先在原设备点击「上传到云端」',
+      }, 404, env);
     }
     const record = JSON.parse(raw);
     return jsonRes({
@@ -93,9 +93,9 @@ export async function onRequestPut({ request, env }) {
   const kvErr = checkKvBinding(env);
   if (kvErr) return kvErr;
 
-  const syncKey = readSyncKey(request);
-  if (!syncKey) {
-    return jsonRes({ ok: false, error: '同步码无效（长度需在 8～128 位之间）' }, 400, env);
+  const identity = await resolveSyncIdentity(request, env);
+  if (!identity) {
+    return jsonRes({ ok: false, error: '请先登录邮箱，或填写 8 位以上的个人同步码' }, 401, env);
   }
 
   try {
@@ -111,7 +111,7 @@ export async function onRequestPut({ request, env }) {
     }
 
     const updatedAt = snapshot._meta.exportedAt || new Date().toISOString();
-    const kvKey = await deriveKvKey(syncKey, env);
+    const kvKey = await deriveKvKey(identity.key, env);
     await env.NAV_SYNC_KV.put(kvKey, JSON.stringify({ updatedAt, snapshot }));
 
     return jsonRes({ ok: true, updatedAt }, 200, env);

@@ -1,6 +1,7 @@
 // 37°NAV — Cloudflare Pages Function (/api/r2-sync) + R2 对象存储云同步接口
 // 支持全量 JSON 配置同步（最大 10MB）与本地上传的图片/视频壁纸同步（最大 50MB）
 // 需在 Cloudflare Pages 绑定 R2 存储桶，变量名：NAV_SYNC_R2
+import { resolveSyncIdentity } from '../_shared/auth.js';
 
 const MAX_JSON_BYTES = 10 * 1024 * 1024;  // 10 MB
 const MAX_MEDIA_BYTES = 50 * 1024 * 1024; // 50 MB
@@ -36,12 +37,6 @@ async function derivePrefix(rawSyncKey, env) {
   return `r2/${hex}`;
 }
 
-function readSyncKey(request) {
-  const key = (request.headers.get('X-Sync-Key') || '').trim();
-  if (key.length < 8 || key.length > 128) return '';
-  return key;
-}
-
 function checkR2Binding(env) {
   if (!env?.NAV_SYNC_R2) {
     return jsonRes(
@@ -68,12 +63,12 @@ export async function onRequestGet({ request, env }) {
   const r2Err = checkR2Binding(env);
   if (r2Err) return r2Err;
 
-  const syncKey = readSyncKey(request);
-  if (!syncKey) return jsonRes({ ok: false, error: '同步码无效（长度需在 8～128 位之间）' }, 400, env);
+  const identity = await resolveSyncIdentity(request, env);
+  if (!identity) return jsonRes({ ok: false, error: '请先登录邮箱，或填写 8 位以上的个人同步码' }, 401, env);
 
   const url = new URL(request.url);
   const type = url.searchParams.get('type') || 'json';
-  const prefix = await derivePrefix(syncKey, env);
+  const prefix = await derivePrefix(identity.key, env);
 
   try {
     if (type === 'media') {
@@ -88,7 +83,12 @@ export async function onRequestGet({ request, env }) {
 
     const obj = await env.NAV_SYNC_R2.get(`${prefix}/snapshot.json`);
     if (!obj) {
-      return jsonRes({ ok: false, error: '该同步码下暂无 R2 云端备份，请先在原设备点击「上传到云端」' }, 404, env);
+      return jsonRes({
+        ok: false,
+        error: identity.mode === 'email'
+          ? '该邮箱账号下暂无 R2 云端备份，请先在原设备点击「上传到云端」'
+          : '该同步码下暂无 R2 云端备份，请先在原设备点击「上传到云端」',
+      }, 404, env);
     }
     const record = JSON.parse(await obj.text());
     const mediaHead = await env.NAV_SYNC_R2.head(`${prefix}/media`);
@@ -111,12 +111,12 @@ export async function onRequestPut({ request, env }) {
   const r2Err = checkR2Binding(env);
   if (r2Err) return r2Err;
 
-  const syncKey = readSyncKey(request);
-  if (!syncKey) return jsonRes({ ok: false, error: '同步码无效（长度需在 8～128 位之间）' }, 400, env);
+  const identity = await resolveSyncIdentity(request, env);
+  if (!identity) return jsonRes({ ok: false, error: '请先登录邮箱，或填写 8 位以上的个人同步码' }, 401, env);
 
   const url = new URL(request.url);
   const type = url.searchParams.get('type') || 'json';
-  const prefix = await derivePrefix(syncKey, env);
+  const prefix = await derivePrefix(identity.key, env);
 
   try {
     if (type === 'media') {
@@ -166,8 +166,8 @@ export async function onRequestDelete({ request, env }) {
   const r2Err = checkR2Binding(env);
   if (r2Err) return r2Err;
 
-  const syncKey = readSyncKey(request);
-  if (!syncKey) return jsonRes({ ok: false, error: '同步码无效' }, 400, env);
+  const identity = await resolveSyncIdentity(request, env);
+  if (!identity) return jsonRes({ ok: false, error: '请先登录邮箱，或填写个人同步码' }, 401, env);
 
   const url = new URL(request.url);
   if (url.searchParams.get('type') !== 'media') {
@@ -175,7 +175,7 @@ export async function onRequestDelete({ request, env }) {
   }
 
   try {
-    const prefix = await derivePrefix(syncKey, env);
+    const prefix = await derivePrefix(identity.key, env);
     await env.NAV_SYNC_R2.delete(`${prefix}/media`);
     return jsonRes({ ok: true }, 200, env);
   } catch {
