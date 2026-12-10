@@ -58,15 +58,9 @@ async function boot() {
   // 立即点亮首屏，消除冷启动等待感
   document.body?.classList.add('acrylic-loaded');
 
-  // 第二阶段：背景壁纸、待办、天气、每日一言与可选着色器异步非阻塞挂载
+  // 第二阶段：背景壁纸、待办、天气与每日一言异步非阻塞挂载
   void initBackground().catch(() => {});
   void import('./modules/tasks.js').then(({ initTasks }) => initTasks()).catch(() => {});
-  void Prefs.get('shaderBg').then(async (bg) => {
-    if (bg && bg !== 'none') {
-      const { initShaderBackground } = await import('./modules/shaders.js');
-      await initShaderBackground();
-    }
-  }).catch(() => {});
   void import('./modules/weather.js').then(({ initWeather }) => initWeather()).catch(() => {});
   void import('./modules/quotes.js').then(({ initQuotes }) => initQuotes()).catch(() => {});
   void import('./modules/tooltip.js').then(({ initGlobalTooltip }) => initGlobalTooltip()).catch(() => {});

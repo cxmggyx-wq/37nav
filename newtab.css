@@ -59,7 +59,7 @@ img { display: block; max-width: 100%; }
 .widget-visibility-target.is-widget-hidden { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.985); filter: blur(10px); pointer-events: none; }
 
 #theme-layer, #theme-ghost { position: fixed; inset: 0; z-index: 0; pointer-events: none; transition: opacity 0.45s ease; }
-#theme-layer { background: var(--theme-background, none); }
+#theme-layer { background: radial-gradient(ellipse at 50% 50%, rgba(30, 58, 138, 0.12), transparent 55%), linear-gradient(165deg, #050814, #0d1526); }
 #app-body.has-wallpaper #theme-layer { opacity: 0; }
 #bg-layer { position: fixed; inset: 0; z-index: 1; overflow: hidden; background-image: var(--bg-image); background-size: cover; background-position: center; filter: blur(var(--bg-blur-amount)); transform: scale(1.05); transition: filter 180ms ease, opacity 0.4s ease; }
 #bg-layer.wp-fade-out { opacity: 0 !important; }
@@ -85,14 +85,26 @@ body.acrylic-loaded .anim-clock { animation: nav-fade 180ms ease 0ms both, nav-d
 body.acrylic-loaded .anim-search { animation: nav-fade 180ms ease 30ms both, nav-scale 220ms cubic-bezier(0.16, 1, 0.3, 1) 30ms both; }
 body.acrylic-loaded .anim-greeting { animation: nav-fade 180ms ease 60ms both, nav-rise 220ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both; }
 
-#app-body.theme-midnight { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(56, 117, 223, 0.2), transparent 50%), linear-gradient(168deg, #050b18, #0d1933); }
-#app-body.theme-deep-blue { --theme-background: radial-gradient(ellipse at 30% 70%, rgba(14, 50, 100, 0.24), transparent 55%), linear-gradient(160deg, #021b37, #0e1421); }
-#app-body.theme-aurora { --theme-background: radial-gradient(ellipse at 70% 30%, rgba(20, 184, 166, 0.2), transparent 55%), linear-gradient(160deg, #003840, #006d64); }
-#app-body.theme-rose-noir { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(236, 72, 153, 0.16), transparent 55%), linear-gradient(160deg, #2d0320, #5d3a5f); }
-#app-body.theme-espresso { --theme-background: radial-gradient(ellipse at 40% 60%, rgba(180, 83, 9, 0.16), transparent 55%), linear-gradient(160deg, #1c0f0a, #3d2015); }
-#app-body.theme-forest { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(74, 222, 128, 0.14), transparent 55%), linear-gradient(160deg, #0d1f0f, #1e3320); }
-#app-body.theme-carbon { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(30, 58, 138, 0.1), transparent 55%), linear-gradient(165deg, #050505, #111111); }
-#app-body.theme-synthwave { --theme-background: radial-gradient(ellipse at 30% 70%, rgba(168, 85, 247, 0.2), transparent 55%), linear-gradient(160deg, #0f0720, #2d0a4e); }
+/* 页面主区域与角落控件定位（原 layout.css） */
+:root { --clock-top: 3.8vh; --center-top: 53%; --quicklinks-bottom: 4.2vh; --sidebar-left: 20px; --clock-offset-x: 0px; --clock-offset-y: 0px; --center-offset-x: 0px; --center-offset-y: 0px; --tasks-offset-x: 0px; --tasks-offset-y: 0px; --zen-offset-x: 0px; --zen-offset-y: 0px; --settings-drawer-width: min(460px, 94vw); }
+.layout-root { position: relative; width: 100vw; height: 100vh; overflow: hidden; z-index: 3; }
+#clock-zone { position: absolute; top: var(--clock-top); left: 50%; transform: translateX(-50%) translate3d(var(--clock-offset-x), var(--clock-offset-y), 0); display: flex; flex-direction: column; align-items: center; will-change: transform; }
+#middle-zone { position: absolute; top: var(--center-top); left: 50%; transform: translate(-50%, -50%) translate3d(var(--center-offset-x), var(--center-offset-y), 0); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 680px; z-index: 24; transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+#app-body.search-picker-open #middle-zone { transform: translate(-50%, -50%) translate3d(var(--center-offset-x), calc(var(--center-offset-y) - 10px), 0); }
+.right-panel, #right-panel { position: fixed; right: 24px; bottom: 92px; height: 560px; max-height: calc(100vh - 112px); width: 368px; transform: translate3d(22px, 12px, 0) scale(0.985); transform-origin: right bottom; opacity: 0; transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms ease; z-index: 82; pointer-events: none; isolation: isolate; }
+.right-panel.open, #right-panel.open { transform: translate3d(0, 0, 0) scale(1); opacity: 1; pointer-events: auto; }
+#tools-panel-mount { display: flex; width: 100%; height: 100%; }
+.top-bar, #top-bar { position: absolute; top: 24px; right: 24px; display: flex; align-items: center; z-index: 20; transform: translate3d(var(--tasks-offset-x), var(--tasks-offset-y), 0); }
+.corner-controls { position: fixed; display: flex; gap: 12px; z-index: 50; }
+.corner-controls.bottom-left { bottom: 24px; left: 24px; transform: translate3d(var(--zen-offset-x), var(--zen-offset-y), 0); }
+.corner-controls.bottom-right, #bottom-right-controls { position: fixed; bottom: 24px; right: 24px; display: flex; align-items: center; gap: 10px; transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+#app-body.is-settings-open #bottom-right-controls { transform: translateX(calc(-1 * var(--settings-drawer-width))); }
+#bottom-right-controls .bottom-right-divider { width: 1px; height: 26px; border-radius: 999px; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.32), transparent); pointer-events: none; }
+/* 通用过渡关键帧（原 animations.css） */
+@keyframes toast-in { from { opacity: 0; transform: translateX(24px) scale(0.94); } to { opacity: 1; transform: translateX(0) scale(1); } }
+@keyframes toast-out { from { opacity: 1; transform: translateX(0) scale(1); } to { opacity: 0; transform: translateX(18px) scale(0.95); } }
+@keyframes modal-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-slide-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); border-radius: 16px; }
@@ -107,5 +119,5 @@ body.acrylic-loaded .anim-greeting { animation: nav-fade 180ms ease 60ms both, n
 #app-body.bg-bright { --text-primary: rgba(15, 15, 15, 0.92); --text-secondary: rgba(30, 30, 30, 0.72); --text-muted: rgba(40, 40, 40, 0.55); --text-ghost: rgba(50, 50, 50, 0.30); --glass-bg: rgba(0, 0, 0, 0.08); --glass-border: rgba(0, 0, 0, 0.12); --glass-border-soft: rgba(0, 0, 0, 0.10); --control-bg: rgba(0, 0, 0, 0.06); --control-bg-hover: rgba(0, 0, 0, 0.12); --dashboard-text-depth-strong: none; --dashboard-text-depth-soft: none; --dashboard-focus-text-depth-strong: none; --dashboard-focus-text-depth-soft: none; }
 @media (prefers-reduced-motion: reduce) {
   .anim-hidden { opacity: 1 !important; }
-  body.acrylic-loaded .anim-clock, body.acrylic-loaded .anim-greeting, body.acrylic-loaded .anim-search, .fade-in-from-black::after { animation: none !important; }
+  * { animation: none !important; transition: none !important; }
 }
