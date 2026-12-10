@@ -1,0 +1,139 @@
+body.layout-atom .layout-root { z-index: auto !important; overflow: visible; }
+body.layout-atom #clock-zone { top: 22px !important; left: 50%; transform: translateX(-50%) translate3d(var(--clock-offset-x, 0px), var(--clock-offset-y, 0px), 0) !important; width: auto; z-index: 24; }
+body.layout-atom #clock-zone .clock-wrapper { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--clock-scale, 1)); padding: 0; border-radius: 0; background: transparent; border: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+body.layout-atom #simple-clock { font-family: var(--dashboard-font-family, 'Poppins', 'Geist', system-ui, -apple-system, sans-serif) !important; font-size: calc(64px * var(--clock-scale, 1)) !important; font-weight: 800 !important; line-height: 1.02 !important; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.96); text-shadow: 0 4px 20px rgba(0, 0, 0, 0.28); margin: 0 !important; }
+body.layout-atom #clock-meta-row { display: inline-flex; align-items: center; justify-content: center; gap: calc(10px * var(--clock-scale, 1)); font-size: calc(14.5px * var(--clock-scale, 1)); color: rgba(255, 255, 255, 0.92); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3); }
+body.layout-atom #date-text { display: inline-flex; align-items: center; font-family: 'Geist', 'Poppins', system-ui, sans-serif !important; font-size: inherit !important; font-weight: 400; line-height: 1 !important; letter-spacing: 0.02em; margin: 0 !important; padding: 4px 6px; min-width: 0 !important; min-height: 0 !important; }
+body.layout-atom #middle-zone { top: calc(48px + 96px * var(--clock-scale, 1)) !important; left: 50% !important; transform: translateX(-50%) translate3d(var(--center-offset-x, 0px), var(--center-offset-y, 0px), 0) !important; width: min(var(--search-width, 780px), 88vw) !important; max-width: min(var(--search-width, 780px), 88vw) !important; z-index: 30; }
+body.layout-atom #app-body.search-picker-open #middle-zone, #app-body.layout-atom.search-picker-open #middle-zone { transform: translateX(-50%) translate3d(var(--center-offset-x, 0px), var(--center-offset-y, 0px), 0) !important; z-index: 60 !important; }
+body.layout-atom #center-stack, body.layout-atom #search-section, body.layout-atom #search-wrapper { width: 100% !important; max-width: 100% !important; }
+body.layout-atom #search-wrapper { min-height: var(--search-height, 54px); border-radius: var(--search-radius, 18px); }
+body.layout-atom .quote-zone { top: auto !important; bottom: 104px; z-index: 30; }
+body.layout-atom #top-bar { top: 18px; right: 20px; z-index: 36; gap: 8px; }
+body.layout-atom #tasks-btn { width: 38px; height: 38px; border-radius: 12px; }
+body.layout-atom #bottom-right-controls { right: 20px; bottom: 20px; z-index: 36; }
+body.layout-atom.minimal-mode #middle-zone { top: 210px !important; }
+body.layout-atom.minimal-mode #clock-zone { top: 296px !important; }
+body.layout-atom.minimal-mode.minimal-clock-above #clock-zone { top: 86px !important; }
+body.layout-atom.minimal-mode.minimal-clock-above #middle-zone { top: 238px !important; }
+body.layout-atom.minimal-mode #clock-zone .clock-wrapper { flex-direction: column; gap: 8px; background: transparent; border-color: transparent; backdrop-filter: none; }
+body.layout-atom.minimal-mode #simple-clock { font-size: 4.8rem !important; }
+body.layout-atom.minimal-mode .atom-stage, body.layout-atom.minimal-mode .atom-sidebar { opacity: 0; pointer-events: none; transform: scale(0.97); }
+body:not(.layout-atom) .atom-stage, body:not(.layout-atom) .atom-sidebar, body.zen-mode-active .atom-stage, body.zen-mode-active .atom-sidebar, body.zen-mode-entering .atom-stage, body.zen-mode-entering .atom-sidebar { display: none !important; }
+.atom-stage { position: fixed; top: calc(146px + 96px * var(--clock-scale, 1) + (var(--search-height, 54px) - 54px)); left: 0; right: 0; bottom: 146px; z-index: 10; overflow: hidden; display: flex; align-items: center; justify-content: center; transform: translate3d(var(--atom-stage-offset-x, 0px), var(--atom-stage-offset-y, 0px), 0); transition: opacity 0.28s ease, bottom 0.25s ease; }
+body.atom-no-dock .atom-stage { bottom: 24px; }
+.atom-carousel-viewport { width: var(--atom-panel-w, 76vw); max-width: 1320px; height: 100%; overflow: hidden; position: relative; }
+.atom-carousel-track { width: 100%; height: 100%; display: flex; flex-direction: column; transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
+.atom-carousel-track.is-horizontal { flex-direction: row; }
+.atom-slide { flex: 0 0 100%; width: 100%; height: 100%; overflow: auto; scrollbar-width: none; padding: 16px 20px 28px; box-sizing: border-box; display: flex; justify-content: center; align-items: flex-start; }
+.atom-slide::-webkit-scrollbar { display: none; }
+.atom-canvas { position: relative; flex: 0 0 auto; min-height: 100%; }
+.atom-drop-ghost { position: absolute; border-radius: var(--atom-icon-radius, 20px); border: 2px dashed rgba(56, 189, 248, 0.78); background: rgba(56, 189, 248, 0.14); pointer-events: none; z-index: 2; transition: left 0.12s ease, top 0.12s ease; }
+.atom-tile { position: absolute; display: flex; flex-direction: column; align-items: center; cursor: pointer; user-select: none; z-index: 3; transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), top 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.2s ease, height 0.2s ease, transform 0.18s ease, opacity 0.18s ease; }
+.atom-tile:hover { z-index: 5; }
+.atom-tile:hover .atom-tile-surface { transform: scale(1.03); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42); }
+.atom-tile.is-dragging { opacity: 0.35; z-index: 1; }
+.atom-tile-surface { width: 100%; height: 100%; flex: 0 0 100%; border-radius: var(--atom-icon-radius, 20px); display: flex; align-items: center; justify-content: center; background-color: var(--tile-bg, #222633); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28); overflow: hidden; transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background-color 0.2s ease; }
+.atom-tile-surface img { width: 60%; height: 60%; max-width: 84px; max-height: 84px; object-fit: contain; border-radius: 10px; pointer-events: none; }
+.atom-tile-surface svg { width: 52%; height: 52%; max-width: 76px; max-height: 76px; pointer-events: none; }
+.atom-tile-text-icon { width: 100%; height: 100%; padding: 0 6px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.22); pointer-events: none; }
+.atom-tile-label { position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); margin: 0; font-size: 12.5px; line-height: 1.4; min-height: 20px; text-align: center; color: #ffffff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.58); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.atom-tile.is-1x1 .atom-tile-label { width: calc(100% + 32px); }
+.atom-icon-tooltip { position: absolute; bottom: calc(100% + 11px); left: 50%; transform: translateX(-50%) translateY(4px); padding: 6px 12px; border-radius: 10px; background: rgba(15, 18, 28, 0.9); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(14px); color: rgba(255, 255, 255, 0.94); font-size: 12px; line-height: 1.4; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; z-index: 30; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42); transition: opacity 0.16s ease, transform 0.16s ease; }
+.atom-tile:hover .atom-icon-tooltip { opacity: 1; transform: translateX(-50%) translateY(0); }
+.atom-folder-surface { padding: 11px; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 7px; background-color: var(--glass-bg) !important; border: 1px solid; border-color: rgba(255, 255, 255, 0.22) rgba(255, 255, 255, 0.06) rgba(255, 255, 255, 0.06) rgba(255, 255, 255, 0.22); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.atom-tile.is-compact-folder .atom-folder-surface { padding: 6px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+.atom-folder-mini { width: 100%; height: 100%; border-radius: 10px; background-color: var(--tile-bg, #2b3040); display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24); transition: transform 0.15s ease, box-shadow 0.15s ease; }
+.atom-folder-mini:hover { transform: scale(1.08); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.36); }
+.atom-folder-mini img { width: 62%; height: 62%; border-radius: 4px; }
+.atom-folder-mini svg { width: 56%; height: 56%; }
+.atom-folder-mini-char { font-size: 0.68rem; font-weight: 700; color: #fff; }
+.atom-folder-dialog-backdrop { position: fixed; inset: 0; z-index: 94; background: rgba(6, 10, 20, 0.62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; }
+.atom-folder-dialog-title { background: transparent; border: 1px solid transparent; border-radius: 12px; padding: 6px 16px; color: #fff; font-size: 1.55rem; font-weight: 700; text-align: center; outline: none; max-width: 420px; }
+.atom-folder-dialog-title:focus { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.28); }
+.atom-folder-dialog-grid { width: min(860px, 92vw); max-height: 64vh; overflow-y: auto; padding: 28px; border-radius: 26px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5); display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 24px 20px; justify-items: center; }
+.atom-folder-dialog-child { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 84px; cursor: pointer; }
+.atom-folder-dialog-icon { width: 66px; height: 66px; border-radius: 18px; background-color: var(--tile-bg, #222633); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.32); display: flex; align-items: center; justify-content: center; overflow: hidden; transition: transform 0.16s ease, box-shadow 0.16s ease; }
+.atom-folder-dialog-child:hover .atom-folder-dialog-icon { transform: scale(1.04); box-shadow: 0 12px 26px rgba(0, 0, 0, 0.44); }
+.atom-folder-dialog-icon img { width: 58%; height: 58%; border-radius: 8px; object-fit: contain; }
+.atom-folder-dialog-icon svg { width: 50%; height: 50%; }
+.atom-editor-preview-wrap { display: flex; align-items: center; justify-content: center; padding: 14px 0 8px; }
+.atom-editor-preview-tile { width: 70px; height: 70px; border-radius: var(--atom-icon-radius, 20px); background-color: var(--tile-bg, #ffffff); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.atom-editor-preview-tile img { width: 60%; height: 60%; object-fit: contain; border-radius: 8px; }
+.atom-editor-preview-tile svg { width: 52%; height: 52%; }
+.atom-color-grid-28 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; justify-items: center; padding: 4px 0; }
+.atom-color-picker-native { width: 24px; height: 24px; padding: 0; border: 2px solid rgba(255, 255, 255, 0.45); border-radius: 50%; background: conic-gradient(#ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6, #ec4899, #ef4444); cursor: pointer; overflow: hidden; }
+.atom-color-picker-native::-webkit-color-swatch-wrapper { padding: 0; }
+.atom-color-picker-native::-webkit-color-swatch { border: none; border-radius: 50%; }
+.atom-folder-dialog-label { font-size: 0.78rem; color: rgba(255, 255, 255, 0.92); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atom-folder-eject { position: absolute; top: -5px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; border: none; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: 0.66rem; cursor: pointer; opacity: 0; transition: opacity 0.15s ease; }
+.atom-folder-dialog-child:hover .atom-folder-eject { opacity: 1; }
+.atom-batch-del { position: absolute; top: -7px; left: -7px; z-index: 8; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: none; background: #ffffff; color: #111827; font-size: 0.95rem; font-weight: 800; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.42); }
+.atom-batch-del:hover { background: #ef4444; color: #fff; }
+.atom-batch-done-btn { position: fixed; left: 50%; bottom: 102px; transform: translateX(-50%); z-index: 85; padding: 9px 28px; border-radius: 999px; border: none; background: #10b981; color: #fff; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.18em; cursor: pointer; box-shadow: 0 12px 30px rgba(16, 185, 129, 0.42); }
+.atom-batch-done-btn:hover { background: #059669; }
+.atom-sidebar { position: fixed; top: 50%; right: 16px; transform: translateY(-50%) translate3d(var(--atom-sidebar-offset-x, 0px), var(--atom-sidebar-offset-y, 0px), 0); z-index: 34; width: 54px; padding: 10px 7px; border-radius: 999px; background: linear-gradient( 160deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 52%, rgba(255, 255, 255, 0.11) 100% ); border: 1px solid rgba(255, 255, 255, 0.22); backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; align-items: center; gap: 6px; transition: opacity 0.25s ease, transform 0.25s ease, border-color 0.25s ease; }
+.atom-sidebar:hover { border-color: rgba(255, 255, 255, 0.3); }
+.atom-sidebar-groups { display: flex; flex-direction: column; align-items: center; gap: 6px; overflow: visible; }
+.atom-sidebar.is-left { right: auto; left: 16px; }
+.atom-sidebar.is-autohide { opacity: 0.14; }
+.atom-sidebar.is-autohide:hover { opacity: 1; }
+.atom-group-btn { position: relative; width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; border: 1px solid transparent; background: transparent; color: rgba(255, 255, 255, 0.72); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease; }
+.atom-group-btn svg { width: 18px; height: 18px; pointer-events: none; }
+.atom-group-btn:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.24); color: #ffffff; transform: scale(1.06); }
+.atom-group-btn.is-active { background: linear-gradient(145deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14)); border-color: rgba(255, 255, 255, 0.42); color: #ffffff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+.atom-group-btn.is-active::before { content: ''; position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 3px; height: 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 0 8px rgba(255, 255, 255, 0.65); }
+.atom-sidebar.is-left .atom-group-btn.is-active::before { right: auto; left: -6px; }
+.atom-group-btn[data-tooltip]::after { content: attr(data-tooltip); position: absolute; right: calc(100% + 12px); top: 50%; transform: translateY(-50%) translateX(4px); padding: 5px 11px; border-radius: 999px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.22); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); color: rgba(255, 255, 255, 0.96); font-size: 0.75rem; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28); transition: opacity 0.16s ease, transform 0.16s ease; z-index: 40; }
+.atom-sidebar.is-left .atom-group-btn[data-tooltip]::after { right: auto; left: calc(100% + 12px); transform: translateY(-50%) translateX(-4px); }
+.atom-group-btn[data-tooltip]:hover::after { opacity: 1; transform: translateY(-50%) translateX(0); }
+.atom-sidebar-util { width: 34px; height: 34px; color: rgba(255, 255, 255, 0.64); }
+.atom-sidebar-util svg { width: 16px; height: 16px; }
+.atom-sidebar-sep { width: 24px; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); margin: 2px 0; }
+.atom-cat-mgr-top { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.atom-cat-mgr-hint { margin: 0; font-size: 0.76rem; color: rgba(255, 255, 255, 0.62); line-height: 1.45; }
+.atom-cat-add-btn { width: 100%; }
+.atom-cat-mgr-list { display: flex; flex-direction: column; gap: 8px; }
+.atom-cat-mgr-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); cursor: grab; transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease; }
+.atom-cat-mgr-row:hover { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.2); }
+.atom-cat-mgr-row.is-current { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.3); }
+.atom-cat-mgr-row.is-dragging { opacity: 0.45; }
+.atom-cat-mgr-row.is-drag-over { border-color: rgba(56, 189, 248, 0.85); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25); }
+.atom-cat-mgr-icon { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(145deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08)); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff; }
+.atom-cat-mgr-icon svg { width: 17px; height: 17px; }
+.atom-cat-mgr-meta { flex: 1; min-width: 0; cursor: pointer; }
+.atom-cat-mgr-name { font-size: 0.88rem; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atom-cat-mgr-count { font-size: 0.72rem; color: rgba(255, 255, 255, 0.56); }
+.atom-cat-mgr-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.atom-cat-mini-btn { width: 26px; height: 26px; padding: 0; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.86); font-size: 0.8rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease; }
+.atom-cat-mini-btn svg { width: 13px; height: 13px; }
+.atom-cat-mini-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.atom-cat-mini-btn.is-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.28); border-color: rgba(239, 68, 68, 0.55); color: #fecaca; }
+.atom-cat-mini-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.atom-cat-preview { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)); border: 1px solid rgba(255, 255, 255, 0.2); margin-bottom: 12px; }
+.atom-cat-preview-icon { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(145deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.12)); border: 1px solid rgba(255, 255, 255, 0.36); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.atom-cat-preview-icon svg { width: 19px; height: 19px; }
+.atom-cat-preview-name { font-size: 0.94rem; font-weight: 600; color: #fff; }
+.atom-cat-picker-label { font-size: 0.76rem; color: rgba(255, 255, 255, 0.66); margin: 12px 0 8px; }
+.atom-cat-icon-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-bottom: 16px; }
+.atom-cat-icon-opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 4px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.78); cursor: pointer; transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease; }
+.atom-cat-icon-opt svg { width: 18px; height: 18px; }
+.atom-cat-icon-opt-lbl { font-size: 0.65rem; line-height: 1; opacity: 0.8; }
+.atom-cat-icon-opt:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); color: #fff; transform: translateY(-1px); }
+.atom-cat-icon-opt.is-active { background: linear-gradient(145deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.14)); border-color: rgba(255, 255, 255, 0.55); color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.atom-cat-form-actions { display: flex; gap: 8px; }
+.atom-cat-form-actions .rb-primary-btn { flex: 1; }
+.atom-cat-back-btn { padding: 10px 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.88); font-size: 0.84rem; font-weight: 500; cursor: pointer; }
+.atom-cat-back-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.atom-ctx-size-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px 6px 6px; }
+.atom-ctx-size-btn { padding: 4px 0; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); font-size: 0.7rem; cursor: pointer; min-width: 0 !important; min-height: 24px !important; }
+.atom-ctx-size-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.atom-ctx-size-btn.is-active { background: rgba(56, 189, 248, 0.28); border-color: rgba(56, 189, 248, 0.65); color: #fff; font-weight: 600; }
+.atom-ctx-subwrap { position: relative; }
+.atom-ctx-submenu { position: absolute; top: -4px; left: calc(100% + 6px); min-width: 132px; padding: 6px; border-radius: 12px; background: rgba(16, 20, 30, 0.94); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(18px); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5); display: none; flex-direction: column; gap: 2px; }
+.atom-ctx-submenu.is-left { left: auto; right: calc(100% + 6px); }
+.atom-ctx-subwrap:hover .atom-ctx-submenu { display: flex; }
+@media (max-width: 600px) {
+  .atom-carousel-viewport { width: 92vw !important; }
+  .atom-sidebar { display: none; }
+}

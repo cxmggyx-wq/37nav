@@ -1,0 +1,30 @@
+{
+  "name": "37°NAV — 通透玻璃桌面导航",
+  "short_name": "37°NAV",
+  "description": "纯粹通透的无磨砂玻璃桌面导航、智能混合搜索、时间中心、日历天气、待办、番茄钟便签与沉浸专注模式",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050814",
+  "theme_color": "#0b1120",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icons/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon48.png",
+      "sizes": "48x48",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+/* 37°NAV — 页面主区域与角落控件定位 */
+:root {
+  --clock-top: 3.8vh;
+  --center-top: 53%;
+  --quicklinks-bottom: 4.2vh;
+  --sidebar-left: 20px;
+  --clock-offset-x: 0px; --clock-offset-y: 0px;
+  --center-offset-x: 0px; --center-offset-y: 0px;
+  --tasks-offset-x: 0px; --tasks-offset-y: 0px;
+  --zen-offset-x: 0px; --zen-offset-y: 0px;
+  --settings-drawer-width: min(460px, 94vw);
+}
+.layout-root { position: relative; width: 100vw; height: 100vh; overflow: hidden; z-index: 3; }
+#clock-zone { position: absolute; top: var(--clock-top); left: 50%; transform: translateX(-50%) translate3d(var(--clock-offset-x), var(--clock-offset-y), 0); display: flex; flex-direction: column; align-items: center; will-change: transform; }
+#middle-zone { position: absolute; top: var(--center-top); left: 50%; transform: translate(-50%, -50%) translate3d(var(--center-offset-x), var(--center-offset-y), 0); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 680px; z-index: 24; transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+#app-body.search-picker-open #middle-zone { transform: translate(-50%, -50%) translate3d(var(--center-offset-x), calc(var(--center-offset-y) - 10px), 0); }
+.right-panel, #right-panel { position: fixed; right: 24px; bottom: 92px; height: 560px; max-height: calc(100vh - 112px); width: 368px; transform: translate3d(22px, 12px, 0) scale(0.985); transform-origin: right bottom; opacity: 0; transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 320ms ease; z-index: 82; pointer-events: none; isolation: isolate; }
+.right-panel.open, #right-panel.open { transform: translate3d(0, 0, 0) scale(1); opacity: 1; pointer-events: auto; }
+#tools-panel-mount { display: flex; width: 100%; height: 100%; }
+.top-bar, #top-bar { position: absolute; top: 24px; right: 24px; display: flex; align-items: center; z-index: 20; transform: translate3d(var(--tasks-offset-x), var(--tasks-offset-y), 0); }
+.corner-controls { position: fixed; display: flex; gap: 12px; z-index: 50; }
+.corner-controls.bottom-left { bottom: 24px; left: 24px; transform: translate3d(var(--zen-offset-x), var(--zen-offset-y), 0); }
+.corner-controls.bottom-right, #bottom-right-controls { position: fixed; bottom: 24px; right: 24px; display: flex; align-items: center; gap: 10px; transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+#app-body.is-settings-open #bottom-right-controls { transform: translateX(calc(-1 * var(--settings-drawer-width))); }
+#bottom-right-controls .bottom-right-divider { width: 1px; height: 26px; border-radius: 999px; background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.32), transparent); pointer-events: none; }

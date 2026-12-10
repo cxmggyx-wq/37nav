@@ -1,0 +1,112 @@
+/* 37°NAV — 全局基础变量、背景层、主题渐变与时钟基础样式 */
+:root {
+  --glass-bg: rgba(0, 0, 0, 0.15);
+  --glass-bg-hover: rgba(255, 255, 255, 0.10);
+  --glass-bg-active: rgba(255, 255, 255, 0.14);
+  --glass-subtle: rgba(255, 255, 255, 0.04);
+  --glass-border: rgba(255, 255, 255, 0.2);
+  --glass-border-panel: rgba(255, 255, 255, 0.2);
+  --glass-border-soft: rgba(255, 255, 255, 0.12);
+  --glass-blur: 40px;
+  --glass-radius: 14px;
+  --glass-radius-sm: 12px;
+  --glass-radius-lg: 14px;
+  --glass-shadow: -5px 8px 32px rgba(0, 0, 0, 0.30);
+  --glass-shadow-lg: -8px 20px 60px rgba(0, 0, 0, 0.40);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --control-radius: 12px;
+  --control-border: rgba(255, 255, 255, 0.08);
+  --control-bg: rgba(255, 255, 255, 0.04);
+  --control-bg-hover: rgba(255, 255, 255, 0.11);
+  --control-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  --font-ui: 'Poppins', 'Geist', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-display: 'Poppins', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'Silkscreen', monospace;
+  --dashboard-font-family: var(--font-display);
+  --text-primary: rgba(255, 255, 255, 0.92);
+  --text-secondary: rgba(255, 255, 255, 0.75);
+  --text-muted: rgba(255, 255, 255, 0.55);
+  --text-ghost: rgba(255, 255, 255, 0.25);
+  --dashboard-text-depth-strong: 0 2px 4px rgba(0, 0, 0, 0.50);
+  --dashboard-text-depth-soft: 0 2px 4px rgba(0, 0, 0, 0.35);
+  --dashboard-focus-text-depth-strong: 0 2px 4px rgba(0, 0, 0, 0.50), 0 1px 2px rgba(0, 0, 0, 0.40);
+  --dashboard-focus-text-depth-soft: 0 2px 4px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --accent-blue: rgba(96, 165, 250, 0.90);
+  --accent-green: rgba(52, 211, 153, 0.90);
+  --accent-red: rgba(248, 113, 113, 0.90);
+  --space-xs: 4px; --space-sm: 8px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px;
+  --ease-glass: ease; --ease-spring: ease;
+  --dur-fast: 150ms; --dur-mid: 150ms; --dur-slow: 180ms;
+  --bg-image: none; --bg-darken: 0.30; --bg-vignette: 0.72; --bg-center-glow: 0.10;
+  --bg-grain-opacity: 0.035; --bg-blur-amount: 0px;
+}
+[hidden] { display: none !important; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { height: 100%; background: #000; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+body { min-height: 100vh; font-family: var(--font-ui); color: var(--text-primary); background: #000; background-attachment: fixed; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#app-body { background: #000; }
+#app-body.has-wallpaper { background: transparent; }
+#app-body.text-depth-disabled { --dashboard-focus-text-depth-strong: none; --dashboard-focus-text-depth-soft: none; }
+button, input { font-family: inherit; font-size: inherit; color: inherit; background: none; border: none; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; transform: none !important; }
+a { color: inherit; text-decoration: none; }
+img { display: block; max-width: 100%; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid rgba(96, 165, 250, 0.55); outline-offset: 2px; border-radius: var(--glass-radius-sm); }
+
+.widget-visibility-target { transition: opacity 520ms cubic-bezier(0.16, 1, 0.3, 1), transform 680ms cubic-bezier(0.16, 1, 0.3, 1), filter 520ms cubic-bezier(0.16, 1, 0.3, 1); will-change: opacity, transform, filter; }
+.widget-visibility-target.is-widget-hidden { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.985); filter: blur(10px); pointer-events: none; }
+
+#theme-layer, #theme-ghost { position: fixed; inset: 0; z-index: 0; pointer-events: none; transition: opacity 0.45s ease; }
+#theme-layer { background: var(--theme-background, none); }
+#app-body.has-wallpaper #theme-layer { opacity: 0; }
+#bg-layer { position: fixed; inset: 0; z-index: 1; overflow: hidden; background-image: var(--bg-image); background-size: cover; background-position: center; filter: blur(var(--bg-blur-amount)); transform: scale(1.05); transition: filter 180ms ease, opacity 0.4s ease; }
+#bg-layer.wp-fade-out { opacity: 0 !important; }
+#wallpaper-ghost { position: absolute; inset: 0; z-index: 2; pointer-events: none; background-size: cover; background-position: center; transition: opacity 0.55s ease; }
+.wallpaper-media { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; object-fit: cover; z-index: 0; }
+.youtube-wallpaper-container { position: absolute; inset: 0; z-index: 0; overflow: hidden; background: #000; isolation: isolate; }
+#youtube-bg-iframe { position: absolute; top: 50%; left: 50%; width: max(100vw, 177.7778vh); height: max(56.25vw, 100vh); transform: translate(-50%, -50%) scale(1.15); pointer-events: none; border: 0; }
+.acrylic-video-mask { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: #000; transition: background 1.2s ease; }
+.acrylic-video-mask.curtain-open { background: rgba(0, 0, 0, 0.38); }
+#bg-overlay { position: fixed; inset: 0; z-index: 2; pointer-events: none; transition: opacity 0.4s ease; }
+#app-body.has-wallpaper #bg-overlay { background: radial-gradient(ellipse at 50% 55%, rgba(96, 165, 250, var(--bg-center-glow)) 0%, transparent 46%), radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, calc(var(--bg-darken) * var(--bg-vignette))) 100%), linear-gradient(to bottom, rgba(0, 0, 0, calc(var(--bg-darken) * 0.55)) 0%, rgba(0, 0, 0, calc(var(--bg-darken) * 0.98)) 100%); }
+#bg-layer.wp-fade-out + #bg-overlay, #bg-overlay.wp-fade-out { opacity: 0 !important; }
+#bg-grain { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: var(--bg-grain-opacity); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='1'/%3E%3C/svg%3E"); }
+
+.anim-hidden { opacity: 0; }
+.anim-clock, .anim-greeting, .anim-search { will-change: opacity, transform; }
+@keyframes nav-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes nav-drop { from { transform: translateY(-18px); } to { transform: translateY(0); } }
+@keyframes nav-rise { from { transform: translateY(14px); } to { transform: translateY(0); } }
+@keyframes nav-scale { from { transform: scale(0.94); } to { transform: scale(1); } }
+@keyframes nav-cover-out { from { opacity: 1; } to { opacity: 0; } }
+body.acrylic-loaded .anim-clock { animation: nav-fade 520ms ease 180ms both, nav-drop 620ms cubic-bezier(0.16, 1, 0.3, 1) 180ms both; }
+body.acrylic-loaded .anim-greeting { animation: nav-fade 520ms ease 360ms both, nav-rise 600ms cubic-bezier(0.16, 1, 0.3, 1) 360ms both; }
+body.acrylic-loaded .anim-search { animation: nav-fade 520ms ease 460ms both, nav-scale 600ms cubic-bezier(0.16, 1, 0.3, 1) 460ms both; }
+.fade-in-from-black::after { content: ''; position: fixed; inset: 0; background: #000; z-index: 2147483647; animation: nav-cover-out 750ms ease 120ms forwards; pointer-events: none; }
+
+#app-body.theme-midnight { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(56, 117, 223, 0.2), transparent 50%), linear-gradient(168deg, #050b18, #0d1933); }
+#app-body.theme-deep-blue { --theme-background: radial-gradient(ellipse at 30% 70%, rgba(14, 50, 100, 0.24), transparent 55%), linear-gradient(160deg, #021b37, #0e1421); }
+#app-body.theme-aurora { --theme-background: radial-gradient(ellipse at 70% 30%, rgba(20, 184, 166, 0.2), transparent 55%), linear-gradient(160deg, #003840, #006d64); }
+#app-body.theme-rose-noir { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(236, 72, 153, 0.16), transparent 55%), linear-gradient(160deg, #2d0320, #5d3a5f); }
+#app-body.theme-espresso { --theme-background: radial-gradient(ellipse at 40% 60%, rgba(180, 83, 9, 0.16), transparent 55%), linear-gradient(160deg, #1c0f0a, #3d2015); }
+#app-body.theme-forest { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(74, 222, 128, 0.14), transparent 55%), linear-gradient(160deg, #0d1f0f, #1e3320); }
+#app-body.theme-carbon { --theme-background: radial-gradient(ellipse at 50% 50%, rgba(30, 58, 138, 0.1), transparent 55%), linear-gradient(165deg, #050505, #111111); }
+#app-body.theme-synthwave { --theme-background: radial-gradient(ellipse at 30% 70%, rgba(168, 85, 247, 0.2), transparent 55%), linear-gradient(160deg, #0f0720, #2d0a4e); }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.03); border-radius: 16px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 50px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.32); }
+
+.clock-wrapper { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; padding-top: clamp(8px, 1.5vh, 16px); }
+.clock-date { font-family: var(--dashboard-font-family); font-size: clamp(1rem, 1.9vw, 1.3rem); color: var(--text-secondary); font-weight: 400; text-shadow: var(--dashboard-focus-text-depth-soft); }
+.simple-clock { font-family: var(--dashboard-font-family); font-size: clamp(2.6rem, 5.3vw, 4.1rem); font-weight: 700; color: var(--text-primary); letter-spacing: 0.02em; text-shadow: var(--dashboard-focus-text-depth-strong); line-height: 1; }
+.clock-period { font-size: 0.4em; font-weight: 700; color: var(--text-secondary); margin-inline-start: 0.2em; }
+
+#app-body.bg-bright { --text-primary: rgba(15, 15, 15, 0.92); --text-secondary: rgba(30, 30, 30, 0.72); --text-muted: rgba(40, 40, 40, 0.55); --text-ghost: rgba(50, 50, 50, 0.30); --glass-bg: rgba(0, 0, 0, 0.08); --glass-border: rgba(0, 0, 0, 0.12); --glass-border-soft: rgba(0, 0, 0, 0.10); --control-bg: rgba(0, 0, 0, 0.06); --control-bg-hover: rgba(0, 0, 0, 0.12); --dashboard-text-depth-strong: none; --dashboard-text-depth-soft: none; --dashboard-focus-text-depth-strong: none; --dashboard-focus-text-depth-soft: none; }
+@media (prefers-reduced-motion: reduce) {
+  .anim-hidden { opacity: 1 !important; }
+  body.acrylic-loaded .anim-clock, body.acrylic-loaded .anim-greeting, body.acrylic-loaded .anim-search, .fade-in-from-black::after { animation: none !important; }
+}

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#172554"/>
+      <stop offset="52%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#090d1a"/>
+    </linearGradient>
+    <radialGradient id="glowWarm" cx="22%" cy="18%" r="58%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCool" cx="82%" cy="84%" r="60%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="needleTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="needleBot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Deep Frosted Glass Squircle -->
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#glowWarm)"/>
+  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#glowCool)"/>
+  <rect x="5.5" y="5.5" width="117" height="117" rx="28.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+
+  <!-- Subtle compass ring -->
+  <circle cx="64" cy="64" r="44" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2" stroke-dasharray="4 6"/>
+
+  <!-- 37-degree tilted navigation compass needle -->
+  <g transform="rotate(37 64 64)">
+    <polygon points="64,18 75,64 64,58 53,64" fill="url(#needleTop)"/>
+    <polygon points="64,110 75,64 64,70 53,64" fill="url(#needleBot)" opacity="0.9"/>
+    <circle cx="64" cy="64" r="7" fill="#ffffff"/>
+    <circle cx="64" cy="64" r="3" fill="#0f172a"/>
+  </g>
+
+  <!-- Crisp 37° badge in bottom-right -->
+  <rect x="66" y="84" width="48" height="28" rx="14" fill="rgba(15,23,42,0.82)" stroke="rgba(255,255,255,0.28)" stroke-width="1.6"/>
+  <text x="90" y="103" text-anchor="middle" font-family="Poppins, 'Segoe UI', system-ui, sans-serif" font-size="16" font-weight="800" fill="#ffffff" letter-spacing="-0.3">37°</text>
+</svg>

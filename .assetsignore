@@ -1,0 +1,8 @@
+.git/
+.gitignore
+.wrangler/
+.assetsignore
+functions/
+wrangler.jsonc
+README.md
+LICENSE

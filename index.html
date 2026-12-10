@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN" dir="ltr" style="color-scheme:dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1120">
+  <meta name="description" content="37°NAV — 纯粹通透的无磨砂玻璃桌面导航、智能混合搜索、时间中心、日历天气、待办、番茄钟便签与沉浸专注模式">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>37°NAV</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/favicon.svg">
+  <link rel="icon" type="image/png" sizes="48x48" href="icons/icon48.png">
+  <link rel="apple-touch-icon" sizes="128x128" href="icons/icon128.png">
+
+  <!-- Critical: dark background on first frame, before external CSS loads -->
+  <style>html,body{background:#050814;margin:0;min-height:100vh;overflow:hidden}</style>
+
+  <!-- 非阻塞异步加载 Web 字体，国内弱网/离线时零阻塞秒开并回退系统字体 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloria+Hallelujah&family=Poppins:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&family=Geist:wght@300;400;500;600&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloria+Hallelujah&family=Poppins:wght@300;400;500;600;700;800&family=Silkscreen:wght@400;700&family=Geist:wght@300;400;500;600&display=swap"></noscript>
+
+  <link rel="stylesheet" href="newtab.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/zen.css">
+  <link rel="stylesheet" href="css/panels.css">
+  <link rel="stylesheet" href="css/quicktools.css">
+  <link rel="stylesheet" href="css/animations.css">
+  <link rel="stylesheet" href="css/enhancements.css">
+  <link rel="stylesheet" href="css/rainbow-dock.css">
+  <link rel="stylesheet" href="css/modals.css">
+  <link rel="stylesheet" href="css/atom-layout.css">
+  <link rel="stylesheet" href="css/unified-windows.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body id="app-body" class="fade-in-from-black">
+
+  <!-- ── Background Layers ── -->
+  <div id="theme-layer" aria-hidden="true"></div>
+  <div id="bg-layer" aria-hidden="true"></div>
+  <canvas id="shader-layer" aria-hidden="true"></canvas>
+  <div id="bg-overlay" aria-hidden="true"></div>
+  <div id="bg-grain" aria-hidden="true"></div>
+
+  <!-- ── Layout Root ── -->
+  <div class="layout-root">
+
+    <!-- Top-right utility -->
+    <header id="top-bar" class="top-bar">
+      <div class="top-bar-actions">
+        <button id="tasks-btn" class="icon-btn glass-subtle" aria-label="待办清单" title="待办清单" aria-controls="tasks-panel" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="5" width="6" height="6" rx="1.5"></rect>
+            <path d="m3 17 2 2 4-4"></path>
+            <path d="M13 6h8"></path>
+            <path d="M13 12h8"></path>
+            <path d="M13 18h8"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Clock Zone -->
+    <section id="clock-zone">
+      <div class="clock-wrapper anim-hidden anim-clock">
+        <div id="simple-clock" class="simple-clock" role="timer" aria-label="Current time"></div>
+        <div id="clock-meta-row" class="clock-meta-row">
+          <div id="date-text" class="clock-date"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Middle Zone — search -->
+    <section id="middle-zone">
+      <div id="center-stack">
+        <section id="search-section" class="search-section">
+          <div id="search-wrapper" class="search-wrapper glass anim-hidden anim-search">
+            <button type="button" id="engine-btn" class="search-engine-btn glass-subtle" aria-haspopup="listbox" aria-expanded="false" aria-label="Choose search destination. Current: Web Search" title="Web Search">
+              <img id="engine-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%234285F4%22%20d%3D%22M22.56%2012.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26%201.37-1.04%202.53-2.21%203.31v2.77h3.57c2.08-1.92%203.28-4.74%203.28-8.09z%22%2F%3E%3Cpath%20fill%3D%22%2334A853%22%20d%3D%22M12%2023c2.97%200%205.46-.98%207.28-2.66l-3.57-2.77c-.98.66-2.23%201.06-3.71%201.06-2.86%200-5.29-1.93-6.16-4.53H2.18v2.84C3.99%2020.53%207.7%2023%2012%2023z%22%2F%3E%3Cpath%20fill%3D%22%23FBBC05%22%20d%3D%22M5.84%2014.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43%208.55%201%2010.22%201%2012s.43%203.45%201.18%204.93l2.85-2.22.81-.62z%22%2F%3E%3Cpath%20fill%3D%22%23EA4335%22%20d%3D%22M12%205.38c1.62%200%203.06.56%204.21%201.64l3.15-3.15C17.45%202.09%2014.97%201%2012%201%207.7%201%203.99%203.47%202.18%207.07l3.66%202.84c.87-2.6%203.3-4.53%206.16-4.53z%22%2F%3E%3C%2Fsvg%3E" alt="Google">
+              <svg class="engine-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </button>
+            <input
+              id="search-input"
+              class="search-input"
+              type="text"
+              placeholder="搜索任何内容..."
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <button id="search-submit" class="search-submit glass-subtle" aria-label="网页搜索" title="网页搜索">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </button>
+          </div>
+          <div id="engine-picker" class="engine-picker"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- Daily Quotes Zone -->
+    <div id="quote-zone" class="quote-zone anim-hidden anim-greeting"></div>
+
+  </div><!-- /.layout-root -->
+
+  <!-- Right Panel — off-canvas, slides in -->
+  <aside id="right-panel" class="right-panel">
+    <div id="tools-panel-mount"></div>
+  </aside>
+
+  <!-- ── Global Mounts ── -->
+  <div id="settings-modal-mount"></div>
+  <div id="tasks-panel-mount"></div>
+
+  <!-- ── Toast Container ── -->
+  <div id="toast-container" aria-live="polite"></div>
+
+  <div id="bottom-left-controls" class="corner-controls bottom-left">
+    <button id="focus-btn" class="icon-btn glass-subtle" aria-label="专注模式" title="专注模式">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+        <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+      </svg>
+    </button>
+  </div>
+
+  <div id="bottom-right-controls" class="corner-controls bottom-right">
+    <button id="grid-view-btn" class="icon-btn glass-subtle" aria-label="打开番茄钟和便签" title="番茄钟和便签" aria-controls="right-panel" aria-expanded="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="10" x2="14" y1="2" y2="2"></line>
+        <line x1="12" x2="15" y1="14" y2="11"></line>
+        <circle cx="12" cy="14" r="8"></circle>
+      </svg>
+    </button>
+
+    <span class="bottom-right-divider" aria-hidden="true"></span>
+
+    <button id="settings-btn" class="icon-btn glass-subtle" aria-label="偏好设置" title="偏好设置">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- ── Entry Point ── -->
+  <script type="module" src="newtab.js"></script>
+</body>
+</html>
