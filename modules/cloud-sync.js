@@ -1,4 +1,4 @@
-// 37°NAV — 三通道私有云同步引擎（Cloudflare R2 对象存储 / Cloudflare KV / GitHub Gist）
+// 37°NAV — 双通道私有云同步引擎（Cloudflare R2 对象存储 / GitHub Gist）
 import { getVideoBlob, saveVideoBlob, deleteVideoBlob } from './video-store.js';
 
 const SYNC_CFG_KEY = '37nav_cloud_sync_v1';
@@ -14,19 +14,18 @@ const EXTRA_LOCAL_KEYS = [
 export function loadSyncConfig() {
   try {
     const raw = JSON.parse(localStorage.getItem(SYNC_CFG_KEY) || '{}');
-    const provider = ['r2', 'cf', 'gist'].includes(raw.provider) ? raw.provider : 'r2';
+    const provider = raw.provider === 'gist' ? 'gist' : 'r2';
     return {
       provider,
       token: typeof raw.token === 'string' ? raw.token.trim() : '',
       gistId: typeof raw.gistId === 'string' ? raw.gistId.trim() : '',
       cfSyncKey: typeof raw.cfSyncKey === 'string' ? raw.cfSyncKey.trim() : '',
-      cfEndpoint: typeof raw.cfEndpoint === 'string' && raw.cfEndpoint.trim() ? raw.cfEndpoint.trim() : '/api/sync',
       r2Endpoint: typeof raw.r2Endpoint === 'string' && raw.r2Endpoint.trim() ? raw.r2Endpoint.trim() : '/api/r2-sync',
       lastSyncAt: typeof raw.lastSyncAt === 'string' ? raw.lastSyncAt : '',
       lastAction: typeof raw.lastAction === 'string' ? raw.lastAction : '',
     };
   } catch {
-    return { provider: 'r2', token: '', gistId: '', cfSyncKey: '', cfEndpoint: '/api/sync', r2Endpoint: '/api/r2-sync', lastSyncAt: '', lastAction: '' };
+    return { provider: 'r2', token: '', gistId: '', cfSyncKey: '', r2Endpoint: '/api/r2-sync', lastSyncAt: '', lastAction: '' };
   }
 }
 
@@ -204,11 +203,6 @@ export async function restoreFromGistSnapshot(gistId, snapshot) {
   });
 }
 
-function normalizeCfEndpoint(raw) {
-  const s = String(raw || '').trim();
-  return s || '/api/sync';
-}
-
 async function parseAuthJson(res) {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
@@ -277,11 +271,11 @@ export async function logoutEmailSession() {
 async function parseCfJson(res) {
   const ct = res.headers.get('content-type') || '';
   if (!ct.includes('application/json')) {
-    throw new Error('当前环境未启用 Cloudflare Pages Function（部署到 Cloudflare Pages 并绑定 NAV_SYNC_KV 后即可使用）');
+    throw new Error('当前环境未启用 Cloudflare Pages Function（部署到 Cloudflare Pages 并绑定 NAV_SYNC_R2 后即可使用）');
   }
   const data = await res.json();
   if (!res.ok || data?.ok === false) {
-    throw new Error(data?.error || `Cloudflare KV 请求失败（HTTP ${res.status}）`);
+    throw new Error(data?.error || `Cloudflare R2 请求失败（HTTP ${res.status}）`);
   }
   return data;
 }
@@ -295,58 +289,6 @@ function buildCfHeaders({ syncKey, useSession = false, contentType = '' }) {
     headers['X-Sync-Key'] = cleanKey;
   }
   return headers;
-}
-
-export async function pushToCloudflareKv({ syncKey, endpoint, useSession = false }) {
-  const headers = buildCfHeaders({ syncKey, useSession, contentType: 'application/json' });
-  const url = normalizeCfEndpoint(endpoint);
-  const snapshot = await collectFullSnapshot();
-  const res = await fetch(url, {
-    method: 'PUT',
-    credentials: 'same-origin',
-    headers,
-    body: JSON.stringify(snapshot),
-  });
-  const data = await parseCfJson(res);
-  const syncedAt = data.updatedAt || snapshot._meta.exportedAt;
-  saveSyncConfig({
-    provider: 'cf',
-    ...(useSession ? {} : { cfSyncKey: String(syncKey || '').trim() }),
-    cfEndpoint: url,
-    lastSyncAt: syncedAt,
-    lastAction: 'push',
-  });
-  return { syncedAt };
-}
-
-export async function fetchFromCloudflareKv({ syncKey, endpoint, useSession = false }) {
-  const headers = buildCfHeaders({ syncKey, useSession });
-  const url = normalizeCfEndpoint(endpoint);
-  const res = await fetch(url, {
-    method: 'GET',
-    credentials: 'same-origin',
-    headers,
-  });
-  const data = await parseCfJson(res);
-  const snapshot = data.snapshot;
-  if (!snapshot?._meta || (snapshot._meta.app !== '37°NAV' && snapshot._meta.app !== 'Acrylic')) {
-    throw new Error('云端数据格式无效，不是 37°NAV 备份');
-  }
-  saveSyncConfig({
-    provider: 'cf',
-    ...(useSession ? {} : { cfSyncKey: String(syncKey || '').trim() }),
-    cfEndpoint: url,
-  });
-  return { snapshot, exportedAt: data.updatedAt || snapshot._meta.exportedAt || '' };
-}
-
-export async function restoreFromCloudflareSnapshot(snapshot) {
-  await applyFullSnapshot(snapshot);
-  saveSyncConfig({
-    provider: 'cf',
-    lastSyncAt: new Date().toISOString(),
-    lastAction: 'pull',
-  });
 }
 
 function normalizeR2Endpoint(raw) {

@@ -84,7 +84,6 @@ const MESSAGES = {
     'settings.appearance': '外观与背景',
     'settings.widgets': '桌面组件',
     'settings.general': '常规与数据',
-    'settings.liveShaders': '动态着色器壁纸 (WebGL)',
     'settings.language': '界面语言',
   },
   en: {
@@ -170,7 +169,6 @@ const MESSAGES = {
     'settings.appearance': 'Appearance',
     'settings.widgets': 'Widgets',
     'settings.general': 'General',
-    'settings.liveShaders': 'Live Shaders (WebGL)',
     'settings.language': 'Language',
   },
 };

@@ -1,29 +1,13 @@
-// 37°NAV — 背景壁纸引擎（主题渐变、图片/视频/YouTube/本地媒体壁纸、模糊与暗度控制）
+// 37°NAV — 背景壁纸引擎（图片/视频/YouTube/本地媒体/每日壁纸、模糊与暗度控制）
 import { Prefs } from './storage.js';
-import { bus } from './event-bus.js';
 import { detectAndApplyBrightness, clearBrightnessAdaptation } from './brightness.js';
 import { sanitizeUrl, isValidUrl } from './utils.js';
 import { getVideoBlob } from './video-store.js';
 
 export const LOCAL_VIDEO_SENTINEL = '__local_video__';
 
-const THEMES = [
-  { id: 'carbon',    label: '曜石黑' },
-  { id: 'midnight',  label: '午夜蓝' },
-  { id: 'deep-blue', label: '深海蓝' },
-  { id: 'aurora',    label: '极光青' },
-  { id: 'rose-noir', label: '暗夜玫' },
-  { id: 'espresso',  label: '浓缩咖' },
-  { id: 'forest',    label: '秘境森' },
-  { id: 'synthwave', label: '赛博紫' },
-];
-
-let activeTheme = 'carbon';
 let activeBlobUrl = '';
 let requestSeq = 0;
-
-export const getAvailableThemes = () => THEMES;
-export const getCurrentTheme = () => activeTheme;
 
 function getLayers() {
   return {
@@ -75,18 +59,6 @@ export function setGrain(opacity = 0.035) {
   const val = Math.max(0, Math.min(0.15, Number(opacity) || 0));
   document.documentElement.style.setProperty('--bg-grain-opacity', String(val));
   Prefs.set('grainOpacity', val);
-}
-
-export function setTheme(themeId, { persist = true } = {}) {
-  const valid = THEMES.some((t) => t.id === themeId) ? themeId : 'carbon';
-  const { body } = getLayers();
-  if (body) {
-    THEMES.forEach((t) => body.classList.remove(`theme-${t.id}`));
-    body.classList.add(`theme-${valid}`);
-  }
-  activeTheme = valid;
-  if (persist) Prefs.set('theme', valid);
-  bus.dispatchEvent(new CustomEvent('themeChanged', { detail: valid }));
 }
 
 export function clearWallpaper({ persist = true } = {}) {
@@ -289,7 +261,6 @@ export async function applyDailyWallpaper(forceRandom = false) {
 
 export async function initBackground() {
   const all = await Prefs.getAll();
-  setTheme(all.theme || 'carbon', { persist: false });
   document.documentElement.style.setProperty('--bg-grain-opacity', String(all.grainOpacity ?? 0.035));
   setWallpaperAppearance(all.wallpaperBlur ?? 0, all.wallpaperDarken ?? 0.3);
 
