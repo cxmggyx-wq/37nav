@@ -1120,9 +1120,21 @@ export async function initAtomLayout() {
   applyLayoutStyles();
   renderSlides();
   renderSidebar();
+  let resizeTimer = 0;
+  let lastGridSig = '';
+  const captureGridSig = () => { const m = getGridMetrics(); return `${m.cols}:${m.iconSize}:${m.iconGap}`; };
+  lastGridSig = captureGridSig();
   window.addEventListener('resize', () => {
-    if (layoutMode === 'atom') renderSlides();
-  });
+    if (layoutMode !== 'atom') return;
+    clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      const nextSig = captureGridSig();
+      if (nextSig !== lastGridSig) {
+        lastGridSig = nextSig;
+        renderSlides();
+      }
+    }, 120);
+  }, { passive: true });
   document.addEventListener('click', (e) => {
     if (!ctxMenu.contains(e.target)) ctxMenu.close();
   });
