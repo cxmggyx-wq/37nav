@@ -1,7 +1,9 @@
 // 37°NAV — 邮箱 6 位验证码免密登录接口 (/api/auth)
+// 优先使用 Cloudflare Email Service 原生绑定（Service Binding: MAILER → 37nav-mailer），向下兼容 Resend
 // 依赖 Cloudflare Pages 绑定：
 // - KV 命名空间：NAV_SYNC_KV（存储短期验证码与频率限制）
-// - 环境变量：RESEND_API_KEY（Resend 发信密钥）、可选 MAIL_FROM（发件人，默认 37°NAV <onboarding@resend.dev>）、可选 AUTH_SECRET
+// - Service Binding：MAILER（指向绑定了 send_email 的 37nav-mailer Worker）
+// - 环境变量：MAIL_FROM（默认 noreply@ssqd.net）、AUTH_SECRET
 
 import {
   normalizeEmail,
@@ -49,7 +51,8 @@ export async function onRequestGet({ request, env }) {
     ok: true,
     loggedIn: Boolean(session),
     email: session?.email || '',
-    mailConfigured: Boolean(env?.RESEND_API_KEY),
+    mailConfigured: Boolean(env?.MAILER || env?.RESEND_API_KEY),
+    mailProvider: env?.MAILER ? 'cloudflare' : (env?.RESEND_API_KEY ? 'resend' : 'none'),
   });
 }
 
@@ -81,12 +84,13 @@ export async function onRequestPost({ request, env }) {
   const rlKey = `otp_rl:${emailHash}`;
 
   if (action === 'send') {
+    const useCfMailer = Boolean(env?.MAILER);
     const apiKey = typeof env?.RESEND_API_KEY === 'string' ? env.RESEND_API_KEY.trim() : '';
-    if (!apiKey) {
+    if (!useCfMailer && !apiKey) {
       return jsonRes(
         {
           ok: false,
-          error: '尚未配置发信服务：请在 Cloudflare Pages 环境变量中添加 RESEND_API_KEY（免费版即可）',
+          error: '尚未配置发信服务：请绑定 Cloudflare Email Service（MAILER）或配置 RESEND_API_KEY',
         },
         503
       );
@@ -99,38 +103,55 @@ export async function onRequestPost({ request, env }) {
 
     const code = generateSixDigitCode();
     const codeHash = await sha256Hex(`otp-code:${email}:${code}`);
-    const fromAddr = (typeof env?.MAIL_FROM === 'string' && env.MAIL_FROM.trim())
-      || '37°NAV <onboarding@resend.dev>';
+    const subject = `[37°NAV] 你的登录验证码：${code}`;
+    const html = buildOtpHtml(code);
+    const text = `你的 37°NAV 登录验证码是：${code}（10 分钟内有效）。如非本人操作请忽略。`;
 
     try {
-      const mailRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromAddr,
-          to: [email],
-          subject: `[37°NAV] 你的登录验证码：${code}`,
-          html: buildOtpHtml(code),
-          text: `你的 37°NAV 登录验证码是：${code}（10 分钟内有效）。如非本人操作请忽略。`,
-        }),
-      });
-
-      if (!mailRes.ok) {
-        const errData = await mailRes.json().catch(() => ({}));
-        const msg = String(errData?.message || '');
-        if (msg.toLowerCase().includes('only send testing emails')) {
-          return jsonRes(
-            {
-              ok: false,
-              error: 'Resend 免费测试发件人仅支持发送到你注册 Resend 时使用的邮箱；如需支持任意邮箱，请在 Resend 绑定自定义域名并设置 MAIL_FROM',
-            },
-            403
-          );
+      if (useCfMailer) {
+        const fromEmail = (typeof env?.MAIL_FROM === 'string' && env.MAIL_FROM.trim()) || 'noreply@ssqd.net';
+        const cfRes = await env.MAILER.fetch('https://mailer.internal/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            from: { email: fromEmail, name: '37°NAV' },
+            to: email,
+            subject,
+            html,
+            text,
+          }),
+        });
+        const cfData = await cfRes.json().catch(() => ({}));
+        if (!cfRes.ok || cfData?.ok === false) {
+          const msg = String(cfData?.error || '');
+          if (/verif|destination|not allowed|recipient/i.test(msg)) {
+            return jsonRes(
+              {
+                ok: false,
+                error: '该邮箱尚未在 Cloudflare 验证：请先到收件箱点击 Cloudflare 发送的验证确认邮件，完成后再点「发验证码」',
+              },
+              403
+            );
+          }
+          return jsonRes({ ok: false, error: `Cloudflare 邮件发送失败：${msg || `HTTP ${cfRes.status}`}` }, 502);
         }
-        return jsonRes({ ok: false, error: `邮件发送失败：${msg || `HTTP ${mailRes.status}`}` }, 502);
+      } else {
+        const fromAddr = (typeof env?.MAIL_FROM === 'string' && env.MAIL_FROM.trim())
+          || '37°NAV <onboarding@resend.dev>';
+        const mailRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ from: fromAddr, to: [email], subject, html, text }),
+        });
+
+        if (!mailRes.ok) {
+          const errData = await mailRes.json().catch(() => ({}));
+          const msg = String(errData?.message || '');
+          return jsonRes({ ok: false, error: `邮件发送失败：${msg || `HTTP ${mailRes.status}`}` }, 502);
+        }
       }
 
       await Promise.all([
