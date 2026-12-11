@@ -13,12 +13,25 @@
   <link rel="icon" type="image/png" sizes="48x48" href="icons/icon48.png">
   <link rel="apple-touch-icon" sizes="128x128" href="icons/icon128.png">
 
-  <!-- Critical: dark background on first frame, before external CSS loads -->
+  <!-- Critical: 首帧即渲染背景底色与缓存壁纸，零黑屏等待 -->
   <style>html,body{background:#050814;margin:0;min-height:100vh;overflow:hidden}</style>
+  <script>
+    (function(){
+      try{
+        var r=document.documentElement.style;
+        var wp=JSON.parse(localStorage.getItem('37nav_wp_thumb_v1')||'null');
+        if(wp&&wp.dataUrl){
+          r.setProperty('--bg-image','url("'+wp.dataUrl+'")');
+          r.setProperty('--bg-blur-amount',(wp.blur||0)+'px');
+          r.setProperty('--bg-darken',String(wp.darken!=null?wp.darken:0.3));
+          document.documentElement.dataset.wpWarm='1';
+        }
+      }catch(e){}
+    })();
+  </script>
 
-  <!-- 预连接壁纸源 + 核心 ES 模块与图标清单并行预加载，彻底消除 Ctrl+Shift+R 串行瀑布流 -->
+  <!-- 预连接壁纸源 + 核心 ES 模块并行预加载，彻底消除 Ctrl+Shift+R 串行瀑布流 -->
   <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
-  <link rel="preload" href="icons/icons.json" as="fetch" crossorigin>
   <link rel="modulepreload" href="newtab.js">
   <link rel="modulepreload" href="modules/web-shim.js">
   <link rel="modulepreload" href="modules/storage.js">
@@ -44,15 +57,16 @@
   <link rel="stylesheet" href="css/enhancements.css">
   <link rel="stylesheet" href="css/rainbow-dock.css">
   <link rel="stylesheet" href="css/atom-layout.css">
-  <link rel="stylesheet" href="css/unified-windows.css">
   <link rel="stylesheet" href="css/responsive.css">
 
   <!-- 弹窗/专注/工具面板样式非阻塞异步加载，大幅缩短首屏 FCP -->
+  <link rel="stylesheet" href="css/unified-windows.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/zen.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/panels.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/quicktools.css" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="css/modals.css" media="print" onload="this.media='all'">
   <noscript>
+    <link rel="stylesheet" href="css/unified-windows.css">
     <link rel="stylesheet" href="css/zen.css">
     <link rel="stylesheet" href="css/panels.css">
     <link rel="stylesheet" href="css/quicktools.css">
@@ -87,7 +101,7 @@
 
     <!-- Clock Zone -->
     <section id="clock-zone">
-      <div class="clock-wrapper anim-hidden anim-clock">
+      <div class="clock-wrapper">
         <div id="simple-clock" class="simple-clock" role="timer" aria-label="Current time"></div>
         <div id="clock-meta-row" class="clock-meta-row">
           <div id="date-text" class="clock-date"></div>
@@ -99,7 +113,7 @@
     <section id="middle-zone">
       <div id="center-stack">
         <section id="search-section" class="search-section">
-          <div id="search-wrapper" class="search-wrapper glass anim-hidden anim-search">
+          <div id="search-wrapper" class="search-wrapper glass">
             <button type="button" id="engine-btn" class="search-engine-btn glass-subtle" aria-haspopup="listbox" aria-expanded="false" aria-label="Choose search destination. Current: Web Search" title="Web Search">
               <img id="engine-icon" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%234285F4%22%20d%3D%22M22.56%2012.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26%201.37-1.04%202.53-2.21%203.31v2.77h3.57c2.08-1.92%203.28-4.74%203.28-8.09z%22%2F%3E%3Cpath%20fill%3D%22%2334A853%22%20d%3D%22M12%2023c2.97%200%205.46-.98%207.28-2.66l-3.57-2.77c-.98.66-2.23%201.06-3.71%201.06-2.86%200-5.29-1.93-6.16-4.53H2.18v2.84C3.99%2020.53%207.7%2023%2012%2023z%22%2F%3E%3Cpath%20fill%3D%22%23FBBC05%22%20d%3D%22M5.84%2014.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43%208.55%201%2010.22%201%2012s.43%203.45%201.18%204.93l2.85-2.22.81-.62z%22%2F%3E%3Cpath%20fill%3D%22%23EA4335%22%20d%3D%22M12%205.38c1.62%200%203.06.56%204.21%201.64l3.15-3.15C17.45%202.09%2014.97%201%2012%201%207.7%201%203.99%203.47%202.18%207.07l3.66%202.84c.87-2.6%203.3-4.53%206.16-4.53z%22%2F%3E%3C%2Fsvg%3E" alt="Google">
               <svg class="engine-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -175,6 +189,23 @@
   </div>
 
   <!-- ── Entry Point ── -->
+  <script>
+    (function(){
+      try{
+        var b=document.body;
+        if(document.documentElement.dataset.wpWarm==='1') b.classList.add('has-wallpaper');
+        var mode=localStorage.getItem('acrylic:sync:desktopLayout');
+        if(mode!=='"classic"') b.classList.add('layout-atom');
+        var now=new Date();
+        var hh=String(now.getHours()).padStart(2,'0'), mm=String(now.getMinutes()).padStart(2,'0');
+        var c=document.getElementById('simple-clock');
+        if(c&&!c.textContent) c.textContent=hh+':'+mm;
+        var wd=['周日','周一','周二','周三','周四','周五','周六'][now.getDay()];
+        var d=document.getElementById('date-text');
+        if(d&&!d.textContent) d.textContent=(now.getMonth()+1)+'月'+now.getDate()+'日'+wd;
+      }catch(e){}
+    })();
+  </script>
   <script type="module" src="newtab.js"></script>
 </body>
 </html>

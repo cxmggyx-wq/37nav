@@ -45,7 +45,8 @@ async function boot() {
   root.setProperty('--quicklinks-bottom', UI_CONFIG.quicklinksBottom);
   root.setProperty('--sidebar-left', UI_CONFIG.sidebarLeft);
 
-  // 第一阶段：首屏核心 UI 全并行极速渲染（不等待外部壁纸/天气/名言/隐藏面板）
+  // 第一阶段：首屏核心 UI + 本地 IndexedDB 高清壁纸全并行极速渲染（壁纸设 60ms 软竞速，绝不阻塞首屏）
+  const bgTask = initBackground().catch(() => {});
   await Promise.all([
     initI18n(),
     initPreferences(),
@@ -53,13 +54,13 @@ async function boot() {
     initSearch(),
     initRainbowDock(),
     initAtomLayout(),
+    Promise.race([bgTask, new Promise((r) => setTimeout(r, 60))]),
   ]);
 
   // 立即点亮首屏，消除冷启动等待感
   document.body?.classList.add('acrylic-loaded');
 
-  // 第二阶段：背景壁纸、待办、天气与每日一言异步非阻塞挂载
-  void initBackground().catch(() => {});
+  // 第二阶段：待办、天气与每日一言异步非阻塞挂载
   void import('./modules/tasks.js').then(({ initTasks }) => initTasks()).catch(() => {});
   void import('./modules/weather.js').then(({ initWeather }) => initWeather()).catch(() => {});
   void import('./modules/quotes.js').then(({ initQuotes }) => initQuotes()).catch(() => {});

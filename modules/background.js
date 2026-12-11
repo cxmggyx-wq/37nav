@@ -2,12 +2,70 @@
 import { Prefs } from './storage.js';
 import { detectAndApplyBrightness, clearBrightnessAdaptation } from './brightness.js';
 import { sanitizeUrl, isValidUrl } from './utils.js';
-import { getVideoBlob } from './video-store.js';
+import { getVideoBlob, getCachedWallpaper, saveCachedWallpaper, clearCachedWallpaper } from './video-store.js';
 
 export const LOCAL_VIDEO_SENTINEL = '__local_video__';
+const WP_THUMB_KEY = '37nav_wp_thumb_v1';
 
 let activeBlobUrl = '';
 let requestSeq = 0;
+
+function readThumbMeta() {
+  try { return JSON.parse(localStorage.getItem(WP_THUMB_KEY) || 'null'); } catch { return null; }
+}
+
+function writeThumbMeta(meta) {
+  try {
+    if (!meta) localStorage.removeItem(WP_THUMB_KEY);
+    else localStorage.setItem(WP_THUMB_KEY, JSON.stringify(meta));
+  } catch { /* ignore */ }
+}
+
+function updateThumbAppearance(blur, darken) {
+  const cur = readThumbMeta();
+  if (cur) writeThumbMeta({ ...cur, blur, darken });
+}
+
+function generateAndSaveThumb(urlKey, blob, blur, darken) {
+  try {
+    const tmpUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 36;
+        c.height = 20;
+        const ctx = c.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, 36, 20);
+          const dataUrl = c.toDataURL('image/jpeg', 0.55);
+          if (dataUrl.length < 4096) writeThumbMeta({ url: urlKey, dataUrl, blur, darken });
+        }
+      } catch { /* ignore */ } finally {
+        URL.revokeObjectURL(tmpUrl);
+      }
+    };
+    img.onerror = () => URL.revokeObjectURL(tmpUrl);
+    img.src = tmpUrl;
+  } catch { /* ignore */ }
+}
+
+async function fetchImageBlob(url) {
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(url, { mode: 'cors', signal: ctrl.signal });
+    if (!res.ok) return null;
+    const ct = res.headers.get('content-type') || '';
+    if (ct && !ct.startsWith('image/')) return null;
+    const blob = await res.blob();
+    return blob && blob.size > 0 && blob.size <= 25 * 1024 * 1024 ? blob : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function getLayers() {
   return {
@@ -50,9 +108,12 @@ function preloadImage(url) {
 }
 
 export function setWallpaperAppearance(blur = 0, darken = 0.3) {
+  const safeBlur = Math.max(0, Math.min(24, Number(blur) || 0));
+  const safeDarken = Math.max(0, Math.min(0.9, Number(darken) ?? 0.3));
   const root = document.documentElement.style;
-  root.setProperty('--bg-blur-amount', `${Math.max(0, Math.min(24, Number(blur) || 0))}px`);
-  root.setProperty('--bg-darken', String(Math.max(0, Math.min(0.9, Number(darken) ?? 0.3))));
+  root.setProperty('--bg-blur-amount', `${safeBlur}px`);
+  root.setProperty('--bg-darken', String(safeDarken));
+  updateThumbAppearance(safeBlur, safeDarken);
 }
 
 export function setGrain(opacity = 0.035) {
@@ -69,6 +130,8 @@ export function clearWallpaper({ persist = true } = {}) {
   document.documentElement.style.setProperty('--bg-image', 'none');
   body?.classList.remove('has-wallpaper');
   clearBrightnessAdaptation();
+  writeThumbMeta(null);
+  void clearCachedWallpaper();
   if (persist) Prefs.set('wallpaperUrl', '');
 }
 
@@ -100,6 +163,10 @@ async function renderLocalMedia(blur, darken, token) {
   } else {
     document.documentElement.style.setProperty('--bg-image', `url("${objUrl}")`);
     detectAndApplyBrightness(objUrl, darken);
+    const curThumb = readThumbMeta();
+    if (!curThumb || curThumb.url !== LOCAL_VIDEO_SENTINEL) {
+      generateAndSaveThumb(LOCAL_VIDEO_SENTINEL, blob, blur, darken);
+    }
   }
   body?.classList.add('has-wallpaper');
   return LOCAL_VIDEO_SENTINEL;
@@ -164,6 +231,33 @@ export async function setWallpaper(rawUrl, blur = 0, darken = 0.3, { persist = t
     return safeUrl;
   }
 
+  // 优先读取 IndexedDB 持久化壁纸（Ctrl+Shift+R 强制刷新 0 网络请求毫秒直出）
+  let blob = await getCachedWallpaper(safeUrl);
+  if (token !== requestSeq) throw new Error('Wallpaper request was superseded');
+  if (!blob) {
+    blob = await fetchImageBlob(safeUrl);
+    if (token !== requestSeq) throw new Error('Wallpaper request was superseded');
+    if (blob) void saveCachedWallpaper(safeUrl, blob);
+  }
+
+  if (blob) {
+    revokeActiveBlob();
+    clearMediaChildren(bgLayer);
+    const objUrl = URL.createObjectURL(blob);
+    activeBlobUrl = objUrl;
+    document.documentElement.style.setProperty('--bg-image', `url("${objUrl}")`);
+    setWallpaperAppearance(blur, darken);
+    body?.classList.add('has-wallpaper');
+    detectAndApplyBrightness(objUrl, darken);
+    const curThumb = readThumbMeta();
+    if (!curThumb || curThumb.url !== safeUrl) {
+      generateAndSaveThumb(safeUrl, blob, blur, darken);
+    }
+    if (persist) await Prefs.set('wallpaperUrl', safeUrl);
+    return safeUrl;
+  }
+
+  // 非 CORS 图床降级为常规 <img> 预加载
   await preloadImage(safeUrl);
   if (token !== requestSeq) throw new Error('Wallpaper request was superseded');
   revokeActiveBlob();

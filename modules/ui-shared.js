@@ -46,6 +46,43 @@ const PRESET_SIMPLE_ICON_SLUGS = {
   excalidraw: 'excalidraw', leetcode: 'leetcode', stackoverflow: 'stackoverflow',
   huggingface: 'huggingface', notebooklm: 'notebooklm',
 };
+const SVG_CACHE_KEY = '37nav_svg_cache_v1';
+let svgCacheMem = null;
+const svgPending = new Set();
+let svgFlushTimer = 0;
+function getSvgCache() {
+  if (svgCacheMem) return svgCacheMem;
+  try {
+    const raw = JSON.parse(localStorage.getItem(SVG_CACHE_KEY) || '{}');
+    svgCacheMem = raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    svgCacheMem = {};
+  }
+  return svgCacheMem;
+}
+function scheduleSvgCacheFlush() {
+  if (svgFlushTimer) return;
+  svgFlushTimer = window.setTimeout(() => {
+    svgFlushTimer = 0;
+    try { localStorage.setItem(SVG_CACHE_KEY, JSON.stringify(getSvgCache())); } catch { /* ignore */ }
+  }, 400);
+}
+function cacheSimpleIconSvg(slug) {
+  if (!slug || svgPending.has(slug) || getSvgCache()[slug]) return;
+  svgPending.add(slug);
+  fetch(`https://cdn.simpleicons.org/${slug}`, { mode: 'cors' })
+    .then((r) => (r.ok ? r.text() : ''))
+    .then((txt) => {
+      if (!txt || !txt.includes('<svg') || txt.length > 8192) return;
+      const clean = txt
+        .replace(/<title>[\s\S]*?<\/title>/gi, '')
+        .replace(/<svg\b/i, '<svg fill="currentColor"');
+      getSvgCache()[slug] = clean;
+      scheduleSvgCacheFlush();
+    })
+    .catch(() => {})
+    .finally(() => svgPending.delete(slug));
+}
 export function loadIconPaths() {
   return Promise.resolve(PRESET_SIMPLE_ICON_SLUGS);
 }
@@ -128,6 +165,12 @@ export function renderSmartIcon({ container, item, iconPathsMap, bgVar, bg, fg, 
   }
   const slug = (item.iconType === 'preset' || !item.iconType) && item.iconKey && PRESET_SIMPLE_ICON_SLUGS[item.iconKey];
   if (slug) {
+    const cachedSvg = getSvgCache()[slug];
+    if (cachedSvg) {
+      container.style.color = fg || '#ffffff';
+      safeInject(container, cachedSvg);
+      return;
+    }
     const fgHex = String(fg || '#ffffff').replace(/^#/, '');
     const img = el('img', {
       src: `https://cdn.simpleicons.org/${slug}/${fgHex}`,
@@ -135,6 +178,7 @@ export function renderSmartIcon({ container, item, iconPathsMap, bgVar, bg, fg, 
       onError: () => renderFallback(),
     });
     container.appendChild(img);
+    cacheSimpleIconSvg(slug);
     return;
   }
   const renderToken = `${Date.now()}_${Math.random()}`;
