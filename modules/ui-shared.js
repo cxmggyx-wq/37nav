@@ -148,11 +148,26 @@ export function renderSmartIcon({ container, item, iconPathsMap, bgVar, bg, fg, 
   container.classList.remove('icon-contrast-light', 'icon-contrast-dark');
   if (bgVar) container.style.setProperty(bgVar, bg);
   if (item.iconType === 'custom' && item.customIcon) {
+    const rawIcon = String(item.customIcon).trim();
     const img = el('img', {
-      src: item.customIcon,
+      src: rawIcon,
       alt: item.title || '',
-      class: (item.isFullBleed || isFullBleedUrl(item.customIcon)) ? 'icon-fullbleed' : '',
-      onError: () => renderFallback(),
+      referrerPolicy: 'no-referrer',
+      class: (item.isFullBleed || isFullBleedUrl(rawIcon)) ? 'icon-fullbleed' : '',
+      onError: () => {
+        if (
+          !img.dataset.proxied
+          && typeof location !== 'undefined'
+          && location.protocol === 'https:'
+          && /^https?:\/\//i.test(rawIcon)
+          && !rawIcon.startsWith(location.origin)
+        ) {
+          img.dataset.proxied = '1';
+          img.src = `/api/icon-proxy?mode=img&url=${encodeURIComponent(rawIcon)}`;
+          return;
+        }
+        renderFallback();
+      },
     });
     container.appendChild(img);
     return;
@@ -388,33 +403,59 @@ export function mountIconEditorDrawer({
       : null;
 
     let userEditedTitle = Boolean(editingItem?.title);
-    let iconMode = editingItem?.iconType === 'color' ? 'color' : editingItem?.iconType === 'custom' ? 'custom' : 'favicon';
+    const initialCustom = String(editingItem?.customIcon || '').trim();
+    const initialIsHttpIcon = /^https?:\/\//i.test(initialCustom);
+    let iconMode = editingItem?.iconType === 'color'
+      ? 'color'
+      : editingItem?.iconType === 'custom'
+        ? (initialIsHttpIcon ? 'url' : 'custom')
+        : 'favicon';
     let iconTextVal = editingItem?.iconText || '';
     let selectedColor = editingItem?.colorBg || resolveBrandStyle(editingItem || {}).bg || '#00aefd';
-    let uploadedDataUrl = editingItem?.customIcon || '';
+    let onlineIconUrl = initialIsHttpIcon ? initialCustom : '';
+    let uploadedDataUrl = !initialIsHttpIcon ? initialCustom : '';
     let discovered = [];
     let debounceTimer = 0;
+
+    const resolveCustomIcon = () => {
+      if (iconMode === 'url') {
+        const raw = onlineIconUrl.trim();
+        if (!raw) return '';
+        if (/^data:image\//i.test(raw)) return raw;
+        const normalized = sanitizeUrl(raw);
+        return isValidUrl(normalized) ? normalized : '';
+      }
+      if (iconMode === 'custom') return uploadedDataUrl;
+      return '';
+    };
+    const resolveEffectiveIconType = () => {
+      if (iconMode === 'url' || iconMode === 'custom') {
+        return resolveCustomIcon() ? 'custom' : 'favicon';
+      }
+      return iconMode;
+    };
 
     const candidatesBox = el('div', { class: 'site-meta-candidates' });
     const updatePreview = () => {
       if (!previewTile) return;
+      const effType = resolveEffectiveIconType();
       renderIcon(previewTile, {
         title: titleInput.value.trim() || fallbackTitleFromUrl(sanitizeUrl(urlInput.value)) || 'App',
         url: sanitizeUrl(urlInput.value || 'https://example.com'),
-        iconType: iconMode,
-        iconKey: iconMode === 'favicon' ? editingItem?.iconKey : undefined,
+        iconType: effType,
+        iconKey: effType === 'favicon' ? editingItem?.iconKey : undefined,
         iconText: iconTextVal,
         colorBg: selectedColor,
-        customIcon: uploadedDataUrl,
+        customIcon: effType === 'custom' ? resolveCustomIcon() : '',
       });
     };
     const renderCandidates = () => renderCandidateGrid(
       candidatesBox,
       discovered,
-      iconMode === 'custom' ? uploadedDataUrl : '',
+      iconMode === 'url' ? onlineIconUrl : '',
       (cand) => {
-        iconMode = 'custom';
-        uploadedDataUrl = cand.sourceUrl;
+        iconMode = 'url';
+        onlineIconUrl = cand.sourceUrl;
         renderMode();
         renderCandidates();
         updatePreview();
@@ -429,9 +470,9 @@ export function mountIconEditorDrawer({
         const { title, candidates } = await discoverAllCandidatesForPicker(safe);
         if (!userEditedTitle && title) titleInput.value = clampFormTitle(title);
         discovered = candidates;
-        if (candidates.length > 0 && iconMode === 'favicon' && !uploadedDataUrl) {
-          iconMode = 'custom';
-          uploadedDataUrl = candidates[0].sourceUrl;
+        if (candidates.length > 0 && iconMode === 'favicon' && !onlineIconUrl && !uploadedDataUrl) {
+          iconMode = 'url';
+          onlineIconUrl = candidates[0].sourceUrl;
           renderMode();
         } else if (candidates.length === 0 && !editingItem) {
           iconMode = 'color';
@@ -454,18 +495,35 @@ export function mountIconEditorDrawer({
 
     const modeRow = el('div', { class: 'rb-mode-pills' });
     const extra = el('div', { style: 'display:flex;flex-direction:column;gap:8px;' });
+    let iconUrlPreviewTimer = 0;
     const renderMode = () => {
       modeRow.textContent = '';
       extra.textContent = '';
-      [['favicon', '在线图标'], ['color', '文字图标'], ['custom', '本地上传']].forEach(([m, label]) => {
+      [['favicon', '自动获取'], ['url', '图标链接'], ['color', '文字图标'], ['custom', '本地上传']].forEach(([m, label]) => {
         modeRow.appendChild(el('button', {
           type: 'button',
           class: `rb-mode-pill${iconMode === m ? ' is-active' : ''}`,
           text: label,
-          onClick: () => { iconMode = m; renderMode(); updatePreview(); },
+          onClick: () => { iconMode = m; renderMode(); renderCandidates(); updatePreview(); },
         }));
       });
-      if (iconMode === 'color' && withPreview) {
+      if (iconMode === 'url') {
+        const iconUrlInp = el('input', {
+          type: 'url',
+          class: 'rb-field-input',
+          placeholder: '粘贴在线图标链接（PNG / SVG / WebP / ICO）',
+          value: onlineIconUrl,
+          onInput: () => {
+            onlineIconUrl = iconUrlInp.value.trim();
+            clearTimeout(iconUrlPreviewTimer);
+            iconUrlPreviewTimer = window.setTimeout(() => {
+              renderCandidates();
+              updatePreview();
+            }, 220);
+          },
+        });
+        extra.appendChild(iconUrlInp);
+      } else if (iconMode === 'color' && withPreview) {
         const textInp = el('input', {
           type: 'text', maxLength: 10, class: 'rb-field-input',
           placeholder: '图标文字（如 DS / 笔记，留空用标题）', value: iconTextVal,
@@ -520,15 +578,17 @@ export function mountIconEditorDrawer({
         onClick: async () => {
           const safe = sanitizeUrl(urlInput.value);
           if (!isValidUrl(safe)) { onInvalidUrl?.(); return; }
+          const effType = resolveEffectiveIconType();
+          const finalCustom = effType === 'custom' ? resolveCustomIcon() : undefined;
           await onSave({
             title: clampFormTitle(titleInput.value.trim() || fallbackTitleFromUrl(safe) || 'Site'),
             url: safe,
             description: descInput ? descInput.value.trim() : undefined,
-            iconType: iconMode,
-            iconKey: iconMode === 'favicon' ? editingItem?.iconKey : undefined,
-            iconText: iconMode === 'color' && iconTextVal.trim() ? iconTextVal.trim() : undefined,
-            colorBg: withPreview || iconMode === 'color' ? selectedColor : undefined,
-            customIcon: iconMode === 'custom' ? uploadedDataUrl : undefined,
+            iconType: effType,
+            iconKey: effType === 'favicon' ? editingItem?.iconKey : undefined,
+            iconText: effType === 'color' && iconTextVal.trim() ? iconTextVal.trim() : undefined,
+            colorBg: withPreview || effType === 'color' ? selectedColor : undefined,
+            customIcon: finalCustom,
           });
         },
       })

@@ -79,7 +79,7 @@ body.minimal-mode #top-bar, body.minimal-mode .quote-zone, body.minimal-mode #bo
 .rb-store-card svg { width: 18px; height: 18px; }
 .rb-store-card span { font-size: 0.66rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rb-mode-pills { display: flex; gap: 6px; }
-.rb-mode-pill { flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); font-size: 0.74rem; cursor: pointer; }
+.rb-mode-pill { flex: 1; padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); font-size: 0.72rem; white-space: nowrap; cursor: pointer; }
 .rb-mode-pill.is-active { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.55); color: #fff; }
 .rb-color-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
 .rb-color-swatch { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }

@@ -191,15 +191,6 @@
 #app-body.is-layout-editing .layout-edit-target.is-layout-dragging { cursor: grabbing !important; }
 .about-icon-violet { background: rgba(167, 139, 250, 0.18); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.34); }
 .cloud-sync-card { gap: 10px; }
-.cloud-sync-fields { display: flex; flex-direction: column; gap: 8px; }
-.cloud-sync-input { width: 100%; padding: 9px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.14); color: var(--text-primary); font-size: 0.8rem; box-sizing: border-box; }
-.cloud-sync-input::placeholder { color: var(--text-muted); }
-.cloud-sync-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.cloud-sync-btn { padding: 9px 12px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.06); color: var(--text-primary); font-size: 0.8rem; font-weight: 600; cursor: pointer; }
-.cloud-sync-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); color: #fff; }
-.cloud-sync-btn.is-primary { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.5); color: #e0f2fe; }
-.cloud-sync-btn.is-primary:hover:not(:disabled) { background: rgba(56, 189, 248, 0.34); color: #fff; }
-.cloud-sync-btn:disabled { opacity: 0.55; cursor: wait; }
 .cloud-sync-status { font-size: 0.72rem; color: var(--text-muted); line-height: 1.45; }
 .cmd-palette-backdrop, .shortcuts-backdrop { position: fixed; inset: 0; z-index: 210; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 24px; opacity: 0; transition: opacity 180ms ease; }
 .shortcuts-backdrop { align-items: center; padding: 20px; }
@@ -235,22 +226,6 @@
 .shortcuts-desc { font-size: 12.5px; color: rgba(248, 250, 252, 0.86); }
 .shortcuts-keys { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .shortcuts-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 22px; padding: 0 7px; border-radius: 6px; font-family: inherit; font-size: 11px; font-weight: 700; color: rgba(248, 250, 252, 0.92); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18); }
-.cloud-sync-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; padding: 3px; border-radius: 11px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); }
-.cloud-sync-tab { padding: 6px 8px; min-height: 30px; border-radius: 8px; border: none; background: transparent; color: var(--text-muted); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
-.cloud-sync-tab.is-active { background: rgba(255, 255, 255, 0.16); color: #fff; }
-.cloud-sync-key-row { display: flex; gap: 6px; align-items: center; }
-.cloud-sync-key-row .cloud-sync-input { flex: 1; min-width: 0; }
-.cloud-sync-gen-btn { flex-shrink: 0; padding: 8px 11px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.07); color: #e2e8f0; font-size: 0.76rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.cloud-sync-gen-btn:hover:not(:disabled) { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.45); color: #fff; }
-.cloud-sync-gen-btn.is-accent { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.48); color: #e0f2fe; }
-.cloud-sync-gen-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.cloud-auth-box { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.11); }
-.cloud-auth-bar { display: flex; align-items: center; gap: 8px; }
-.cloud-auth-dot { width: 8px; height: 8px; border-radius: 999px; background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); flex-shrink: 0; }
-.cloud-auth-email { flex: 1; min-width: 0; font-size: 0.8rem; font-weight: 600; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cloud-auth-logout { padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(248, 113, 113, 0.35); background: rgba(239, 68, 68, 0.14); color: #fecaca; font-size: 0.72rem; font-weight: 600; cursor: pointer; flex-shrink: 0; }
-.cloud-auth-logout:hover { background: rgba(239, 68, 68, 0.28); color: #fff; }
-.cloud-auth-hint { font-size: 0.72rem; color: var(--text-muted); line-height: 1.45; }
 #app-body #bg-overlay { transition: background 280ms ease, opacity 280ms ease; }
 #app-body.search-focus-active #bg-overlay, #app-body.command-focus-active #bg-overlay { background: rgba(0, 0, 0, 0.46) !important; }
 #app-body.search-focus-active #clock-zone, #app-body.command-focus-active #clock-zone { opacity: 0.28; pointer-events: none; transition: opacity 260ms ease; }
