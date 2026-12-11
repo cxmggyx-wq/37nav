@@ -1,5 +1,5 @@
 // 37°NAV — PWA Service Worker（核心静态资源 SWR 零延迟秒开 + 媒体离线缓存）
-const CORE_CACHE = '37nav-core-v8';
+const CORE_CACHE = '37nav-core-v9';
 const MEDIA_CACHE = '37nav-media-v1';
 const MAX_MEDIA_ENTRIES = 48;
 
@@ -61,7 +61,7 @@ async function trimMediaCache() {
 
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CORE_CACHE);
-  const cached = await cache.match(request, { ignoreSearch: true });
+  const cached = await cache.match(request);
   const networkPromise = fetch(request).then((res) => {
     if (res && res.ok && res.type === 'basic') {
       cache.put(request, res.clone()).catch(() => {});

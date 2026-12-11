@@ -371,3 +371,8 @@ export async function initBackground() {
     void applyDailyWallpaper(false).catch(() => {});
   }
 }
+
+// 兼容旧版浏览器缓存模块，防止版本切换期间因缺失导出报错
+export const THEMES = [];
+export const setTheme = () => {};
+export const setShaderBg = () => {};

@@ -395,3 +395,9 @@ export async function restoreFromCloudflareR2({ syncKey, endpoint, snapshot, has
     lastAction: 'pull',
   });
 }
+
+// 兼容旧版浏览器缓存模块，防止版本切换期间因缺失导出报错
+const deprecatedKv = () => Promise.reject(new Error('CF KV 同步已下线，请按 Ctrl+Shift+R 刷新后使用 CF R2'));
+export const pushToCloudflareKV = deprecatedKv;
+export const fetchFromCloudflareKV = deprecatedKv;
+export const restoreFromCloudflareKV = deprecatedKv;

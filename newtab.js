@@ -11,7 +11,9 @@ import { Prefs } from './modules/storage.js';
 import { DOM } from './modules/dom.js';
 import { bus } from './modules/event-bus.js';
 import { UI_CONFIG } from './modules/ui-config.js';
+import { toast } from './modules/toast.js';
 
+const APP_REV = '20261211b';
 let settingsOpen = false;
 let zenInitialized = false;
 let cmdInitialized = false;
@@ -20,21 +22,21 @@ let calendarInitialized = false;
 async function ensureZenReady() {
   if (zenInitialized) return;
   zenInitialized = true;
-  const { initZenMode } = await import('./modules/zen.js');
+  const { initZenMode } = await import(`./modules/zen.js?v=${APP_REV}`);
   initZenMode();
 }
 
 async function ensureCommandPaletteReady() {
   if (cmdInitialized) return;
   cmdInitialized = true;
-  const { initCommandPalette } = await import('./modules/command-palette.js');
+  const { initCommandPalette } = await import(`./modules/command-palette.js?v=${APP_REV}`);
   initCommandPalette();
 }
 
 async function ensureCalendarReady() {
   if (calendarInitialized) return;
   calendarInitialized = true;
-  const { initCalendar } = await import('./modules/calendar.js');
+  const { initCalendar } = await import(`./modules/calendar.js?v=${APP_REV}`);
   await initCalendar();
 }
 
@@ -84,11 +86,12 @@ async function boot() {
     if (settingsOpen) return;
     settingsOpen = true;
     try {
-      const { initSettings } = await import('./settings/settings.js');
+      const { initSettings } = await import(`./settings/settings.js?v=${APP_REV}`);
       await initSettings(() => { settingsOpen = false; }, initialTab);
     } catch (err) {
       settingsOpen = false;
       console.error('Failed to open settings:', err);
+      toast.error('设置模块加载异常，请按 Ctrl+Shift+R 刷新页面重试');
     }
   };
   DOM.settingsBtn?.addEventListener('click', () => openUnifiedSettings('appearance'));
@@ -102,7 +105,7 @@ async function boot() {
   };
   syncToolsAria();
   toolsBtn?.addEventListener('click', async () => {
-    const { toggleToolsPanel } = await import('./panels/toolspanel.js');
+    const { toggleToolsPanel } = await import(`./panels/toolspanel.js?v=${APP_REV}`);
     const wasOpen = toolsBtn.classList.contains('active');
     toggleToolsPanel(() => { toolsBtn.classList.remove('active'); syncToolsAria(); });
     toolsBtn.classList.toggle('active', !wasOpen);
@@ -115,7 +118,7 @@ async function boot() {
       if (!cmdInitialized) {
         e.preventDefault();
         await ensureCommandPaletteReady();
-        const { openCommandPalette } = await import('./modules/command-palette.js');
+        const { openCommandPalette } = await import(`./modules/command-palette.js?v=${APP_REV}`);
         void openCommandPalette();
       }
       return;
@@ -126,7 +129,7 @@ async function boot() {
       if (!cmdInitialized) {
         e.preventDefault();
         await ensureCommandPaletteReady();
-        const { openShortcutsModal } = await import('./modules/command-palette.js');
+        const { openShortcutsModal } = await import(`./modules/command-palette.js?v=${APP_REV}`);
         openShortcutsModal();
       }
       return;
