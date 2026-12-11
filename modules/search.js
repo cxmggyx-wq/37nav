@@ -804,6 +804,7 @@ export async function initSearch() {
         return;
       }
       if (e.key === 'Enter') {
+        if (e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         const newTab = e.ctrlKey || e.metaKey;
         if (ddActiveIdx >= 0 && ddItems[ddActiveIdx]) {

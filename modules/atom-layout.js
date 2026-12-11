@@ -207,13 +207,11 @@ function findFreeSlot(items, w, h, cols, excludeId = null, preferredCol = 0, pre
 }
 function normalizeGroupPositions(group, cols) {
   const placed = [];
-  group.items = (group.items || []).map((raw) => {
-    const item = {
-      ...raw,
-      type: raw.type === 'folder' ? 'folder' : 'link',
-      w: Math.max(1, Math.min(cols, Number(raw.w) || (raw.type === 'folder' ? 2 : 1))),
-      h: Math.max(1, Number(raw.h) || (raw.type === 'folder' ? 2 : 1)),
-    };
+  if (!Array.isArray(group.items)) group.items = [];
+  group.items.forEach((item) => {
+    item.type = item.type === 'folder' ? 'folder' : 'link';
+    item.w = Math.max(1, Math.min(cols, Number(item.w) || (item.type === 'folder' ? 2 : 1)));
+    item.h = Math.max(1, Number(item.h) || (item.type === 'folder' ? 2 : 1));
     const hasCoords = Number.isInteger(item.col) && Number.isInteger(item.row) && item.col >= 0 && item.row >= 0;
     const slot = hasCoords
       ? findFreeSlot(placed, item.w, item.h, cols, item.id, Math.min(item.col, Math.max(0, cols - item.w)), item.row)
@@ -221,7 +219,6 @@ function normalizeGroupPositions(group, cols) {
     item.col = slot.col;
     item.row = slot.row;
     placed.push(item);
-    return item;
   });
 }
 function reflowGroupInOrder(group, cols) {
@@ -545,14 +542,14 @@ function closeFolderDialog() {
   folderDialogEl?.remove();
   folderDialogEl = null;
 }
-function openFolderDialog(folder, groupIdx, { focusTitle = false } = {}) {
+function openFolderDialog(folderRef, groupIdx, { focusTitle = false } = {}) {
   closeFolderDialog();
   const group = groups[groupIdx];
-  let titleSaveTimer = 0;
+  const folder = group?.items?.find((x) => x.id === folderRef?.id && x.type === 'folder') || folderRef;
+  if (!folder) return;
   let lastSavedTitle = folder.title || '文件夹';
+  let isComposing = false;
   const commitTitle = async ({ announce = false } = {}) => {
-    clearTimeout(titleSaveTimer);
-    titleSaveTimer = 0;
     const nextTitle = titleInput.value.trim() || '文件夹';
     if (nextTitle === lastSavedTitle) return;
     lastSavedTitle = nextTitle;
@@ -569,14 +566,12 @@ function openFolderDialog(folder, groupIdx, { focusTitle = false } = {}) {
     placeholder: '点击输入文件夹名称',
     'aria-label': '编辑文件夹名称',
     onClick: (e) => e.stopPropagation(),
-    onInput: () => {
-      clearTimeout(titleSaveTimer);
-      titleSaveTimer = window.setTimeout(() => { void commitTitle(); }, 260);
-    },
-    onChange: () => { void commitTitle(); },
+    onCompositionstart: () => { isComposing = true; },
+    onCompositionend: () => { isComposing = false; },
     onBlur: () => { void commitTitle(); },
     onKeydown: (e) => {
       e.stopPropagation();
+      if (isComposing || e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter') {
         e.preventDefault();
         void commitTitle({ announce: true });
@@ -780,6 +775,7 @@ function openGroupDrawer(groupIdx = null, { returnToManager = false } = {}) {
   };
   saveBtn.onclick = doSave;
   nameInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') doSave();
   });
   btnRow.appendChild(saveBtn);
@@ -831,7 +827,31 @@ function renderSlides() {
     });
     canvas.addEventListener('drop', async (e) => {
       e.preventDefault();
-      if (!dragItem || !ghostEl) return;
+      if (!dragItem) return;
+      // 兜底：若松手坐标落在某个文件夹矩形内且拖拽的是普通图标，直接移入该文件夹
+      if (dragItem.type === 'link') {
+        const hitFolderTile = [...canvas.querySelectorAll('.atom-tile[data-folder-id]')].find((elTile) => {
+          const r = elTile.getBoundingClientRect();
+          return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        });
+        if (hitFolderTile) {
+          const targetFolder = group.items.find((x) => x.id === hitFolderTile.dataset.folderId && x.type === 'folder');
+          if (targetFolder && targetFolder.id !== dragItem.id) {
+            ghostEl?.remove();
+            ghostEl = null;
+            const moving = dragItem;
+            dragItem = null;
+            group.items = group.items.filter((x) => x.id !== moving.id);
+            const { col, row, w, h, ...linkPayload } = moving;
+            targetFolder.items = [...(targetFolder.items || []), { ...linkPayload, type: 'link' }];
+            await persistGroups();
+            renderSlides();
+            toast.success(`已将「${moving.title}」移入「${targetFolder.title || '文件夹'}」`);
+            return;
+          }
+        }
+      }
+      if (!ghostEl) return;
       const targetCol = Number(ghostEl.dataset.col);
       const targetRow = Number(ghostEl.dataset.row);
       ghostEl.remove();
@@ -853,10 +873,14 @@ function renderSlides() {
       tile.style.width = `${tileW}px`;
       tile.style.height = `${tileH}px`;
       tile.draggable = !isBatchEdit;
+      if (item.type === 'folder') tile.dataset.folderId = item.id;
       tile.addEventListener('dragstart', (e) => {
         dragItem = item;
         tile.classList.add('is-dragging');
-        e.dataTransfer?.setData('text/plain', item.id);
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', item.id);
+        }
       });
       tile.addEventListener('dragend', () => {
         dragItem = null;
