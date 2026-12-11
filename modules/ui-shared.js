@@ -90,6 +90,7 @@ export function createDrawerController(onBeforeOpen) {
   let backdrop = null;
   let drawer = null;
   const close = () => {
+    drawer?.querySelectorAll('.site-meta-candidates').forEach((box) => revokeCandidateBlobUrls(box));
     backdrop?.remove();
     drawer?.remove();
     backdrop = null;
@@ -276,9 +277,19 @@ export function resolveBrandStyle(item) {
     : (brand?.fg || '#111111');
   return { bg, fg };
 }
+const candidateBlobUrlsMap = new WeakMap();
+function revokeCandidateBlobUrls(box) {
+  const urls = candidateBlobUrlsMap.get(box);
+  if (Array.isArray(urls)) {
+    urls.forEach((u) => { try { URL.revokeObjectURL(u); } catch { /* ignore */ } });
+    candidateBlobUrlsMap.delete(box);
+  }
+}
 export function renderCandidateGrid(box, candidates, activeUrl, onPick) {
+  revokeCandidateBlobUrls(box);
   box.textContent = '';
   if (!candidates?.length) return;
+  const createdUrls = [];
   const lbl = document.createElement('div');
   lbl.className = 'site-meta-cand-label';
   lbl.textContent = `已发现 ${candidates.length} 个高清候选图标（点击选用）：`;
@@ -289,7 +300,13 @@ export function renderCandidateGrid(box, candidates, activeUrl, onPick) {
     btn.type = 'button';
     btn.className = `site-meta-cand-btn${activeUrl === cand.sourceUrl ? ' is-active' : ''}`;
     const img = document.createElement('img');
-    img.src = cand.blob ? URL.createObjectURL(cand.blob) : cand.sourceUrl;
+    if (cand.blob) {
+      const objUrl = URL.createObjectURL(cand.blob);
+      createdUrls.push(objUrl);
+      img.src = objUrl;
+    } else {
+      img.src = cand.sourceUrl;
+    }
     img.alt = cand.sourceKind;
     applyIconVisualMeta(img, btn, cand);
     const srcLabel = SOURCE_LABELS[cand.sourceKind] || cand.sourceKind;
@@ -301,6 +318,7 @@ export function renderCandidateGrid(box, candidates, activeUrl, onPick) {
     btn.onclick = () => onPick(cand);
     row.appendChild(btn);
   });
+  if (createdUrls.length) candidateBlobUrlsMap.set(box, createdUrls);
   box.append(lbl, row);
 }
 

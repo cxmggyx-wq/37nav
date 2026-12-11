@@ -347,7 +347,13 @@ export function initZenMode() {
     const meta = AMBIENCE_META[state.type] || AMBIENCE_META.none;
     if (ambienceBtn) {
       ambienceBtn.classList.toggle('is-active', state.type !== 'none');
-      ambienceBtn.innerHTML = `<span class="zen-hud-ico">${meta.icon}</span><span>${state.type === 'none' ? '白噪音' : meta.label}</span>`;
+      ambienceBtn.textContent = '';
+      const ico = document.createElement('span');
+      ico.className = 'zen-hud-ico';
+      ico.textContent = meta.icon;
+      const lbl = document.createElement('span');
+      lbl.textContent = state.type === 'none' ? '白噪音' : meta.label;
+      ambienceBtn.append(ico, lbl);
     }
     if (ambiencePopEl) {
       ambiencePopEl.querySelectorAll('.zen-amb-chip').forEach((chip) => {
