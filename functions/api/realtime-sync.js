@@ -2,7 +2,7 @@
 // 单人零配置实时云同步入口：直连专属 Durable Object（SQLite + WebSocket Hibernation）
 // 依赖 Pages Service Binding：SYNC_DO → 37nav-sync-do
 
-const SINGLE_USER_ROOM = '37nav-owner-v1';
+const SINGLE_USER_ROOM = '37nav-owner-room-v1';
 
 function jsonRes(data, status = 200) {
   return new Response(JSON.stringify(data), {
