@@ -13,7 +13,7 @@ import { bus } from './modules/event-bus.js';
 import { UI_CONFIG } from './modules/ui-config.js';
 import { toast } from './modules/toast.js';
 
-const APP_REV = '20261211c';
+const APP_REV = '20261211d';
 let settingsOpen = false;
 let zenInitialized = false;
 let cmdInitialized = false;
@@ -67,7 +67,7 @@ async function boot() {
   void import('./modules/weather.js').then(({ initWeather }) => initWeather()).catch(() => {});
   void import('./modules/quotes.js').then(({ initQuotes }) => initQuotes()).catch(() => {});
   void import('./modules/tooltip.js').then(({ initGlobalTooltip }) => initGlobalTooltip()).catch(() => {});
-  void import(`./modules/realtime-sync.js?v=${APP_REV}`).then(({ initRealtimeSync }) => initRealtimeSync()).catch(() => {});
+  void import('./modules/realtime-sync.js').then(({ initRealtimeSync }) => initRealtimeSync()).catch(() => {});
 
   // 点击日期时懒加载日历弹窗模块（首次点击自动打开）
   DOM.date?.addEventListener('click', async () => {

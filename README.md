@@ -39,17 +39,14 @@
 
 本项目为 **100% 纯静态原生 ES Modules + CSS**，无需 Node.js 编译打包：
 
-### 1. Cloudflare Pages + 邮箱免密登录 & R2 云同步（推荐）
+### 1. Cloudflare Pages + 零配置实时云同步（推荐）
 1. 将本仓库推送至 GitHub；
 2. 在 Cloudflare Dashboard 选择 **Workers & Pages → 创建 → Pages → 连接到 Git**，选择你的仓库；
-3. 构建命令留空，构建输出目录填写 `.`（根目录），保存部署（`_headers`、`functions/api/auth.js` 与 `functions/api/r2-sync.js` 会自动生效）；
-4. **开启跨设备云同步与邮箱免密登录**：
-   - **Cloudflare R2（支持同步本地上传的图片/视频壁纸，最大 50MB）**：创建 R2 存储桶 `37nav-sync`，在 Pages 项目 **设置 → 绑定 → R2 存储桶** 添加变量名 **`NAV_SYNC_R2`**；
-   - **邮箱 6 位验证码免密登录**：
-     - 创建 KV 命名空间并绑定为 **`NAV_SYNC_KV`**（用于验证码与频率限制）；
-     - 部署绑定了 `send_email` 的发信 Worker 并在 Pages 绑定 Service Binding **`MAILER`**；
-     - 在环境变量中配置 **`AUTH_SECRET`**（至少 16 位随机密钥）与 **`MAIL_FROM`**（如 `noreply@yourdomain.com`）；
-   - 重新部署后即可在「**偏好设置 → 关于 → 跨设备私有云同步**」中使用 **CF R2（邮箱免密 / 同步码）** 或 **GitHub Gist** 同步数据。
+3. 构建命令留空，构建输出目录填写 `.`（根目录），保存部署（`_headers` 及 `functions/api/*` 边缘接口会自动生效）；
+4. **开启多端零配置全自动实时同步**：
+   - **实时配置同步（Durable Objects SQLite + WebSocket）**：部署同步 Worker `37nav-sync-do`，并在 Pages 项目绑定 Service Binding **`SYNC_DO`**；
+   - **本地壁纸媒体同步（Cloudflare R2，最大 50MB）**：创建 R2 存储桶 `37nav-sync`，并在 Pages 项目绑定 R2 存储桶 **`NAV_SYNC_R2`**；
+   - 部署后无需登录或填写同步码，任意设备打开你的域名即刻自动实时同步，可在「**偏好设置 → 关于 → 跨设备实时云同步**」查看实时状态灯。
 
 ### 2. Cloudflare Workers Static Assets
 项目根目录已包含 [wrangler.jsonc](./wrangler.jsonc)，安装 Wrangler 后执行：

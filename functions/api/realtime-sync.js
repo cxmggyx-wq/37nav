@@ -1,7 +1,8 @@
 // 37°NAV — Cloudflare Pages Function (/api/realtime-sync)
-// 将已认证用户的 WebSocket / HTTP 实时同步请求路由到专属 Durable Object（SQLite + WebSocket Hibernation）
+// 单人零配置实时云同步入口：直连专属 Durable Object（SQLite + WebSocket Hibernation）
 // 依赖 Pages Service Binding：SYNC_DO → 37nav-sync-do
-import { resolveSyncIdentity, sha256Hex } from '../_shared/auth.js';
+
+const SINGLE_USER_ROOM = '37nav-owner-v1';
 
 function jsonRes(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -13,32 +14,26 @@ function jsonRes(data, status = 200) {
   });
 }
 
-async function resolveIdentityWithQueryFallback(request, env) {
-  const direct = await resolveSyncIdentity(request, env);
-  if (direct) return direct;
-  // WebSocket 握手无法自定义 Header，未登录邮箱时允许通过 ?key= 传递同步码
-  const qKey = (new URL(request.url).searchParams.get('key') || '').trim();
-  if (qKey.length >= 8 && qKey.length <= 128) {
-    return { key: qKey, mode: 'synckey', email: '' };
+function isSameOriginAllowed(request) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  try {
+    return origin === new URL(request.url).origin;
+  } catch {
+    return false;
   }
-  return null;
 }
 
 export async function onRequest({ request, env }) {
   if (!env?.SYNC_DO) {
     return jsonRes({ ok: false, error: '尚未绑定实时同步服务（SYNC_DO）' }, 503);
   }
-
-  const identity = await resolveIdentityWithQueryFallback(request, env);
-  if (!identity) {
-    return jsonRes({ ok: false, error: '请先登录邮箱，或配置 8 位以上个人同步码' }, 401);
+  if (!isSameOriginAllowed(request)) {
+    return jsonRes({ ok: false, error: 'Forbidden origin' }, 403);
   }
 
-  const salt = (typeof env?.SYNC_SALT === 'string' && env.SYNC_SALT.trim()) || '37nav-do-sync-v1';
-  const roomKey = await sha256Hex(`${salt}:${identity.key}`);
-
   const headers = new Headers(request.headers);
-  headers.set('X-Room-Key', roomKey);
+  headers.set('X-Room-Key', SINGLE_USER_ROOM);
   headers.delete('Cookie');
 
   const forwardReq = new Request(request.url, {

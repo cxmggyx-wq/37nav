@@ -1,16 +1,10 @@
-// 37°NAV — 基于 Cloudflare Durable Objects（SQLite + WebSocket）的后台全自动实时云同步引擎
+// 37°NAV — 单人零配置后台全自动实时云同步引擎（Cloudflare Durable Objects SQLite + WebSocket + R2）
 import { bus } from './event-bus.js';
 import { toast } from './toast.js';
-import {
-  loadSyncConfig,
-  saveSyncConfig,
-  getAuthSession,
-  collectFullSnapshot,
-  applyFullSnapshot,
-} from './cloud-sync.js';
+import { collectFullSnapshot, applyFullSnapshot } from './cloud-sync.js';
 import { getVideoBlob, saveVideoBlob, deleteVideoBlob } from './video-store.js';
 
-const RT_META_KEY = '37nav_rt_sync_meta_v1';
+const RT_META_KEY = '37nav_rt_sync_meta_v2';
 const CLIENT_ID = `tab_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
 let ws = null;
@@ -20,14 +14,14 @@ let heartbeatTimer = 0;
 let reconnectDelay = 2000;
 let applyingRemote = false;
 let initialized = false;
+let hasHandshaked = false;
 let lastUploadedMediaSize = -1;
 let pendingReload = false;
 
+const isRealtimeEligible = () => typeof location !== 'undefined' && location.protocol === 'https:';
+
 const state = {
   status: 'idle', // idle | connecting | synced | syncing | offline
-  mode: '',       // email | synckey | ''
-  email: '',
-  syncKey: '',
   rev: 0,
   lastSyncAt: '',
   error: '',
@@ -88,15 +82,6 @@ function scheduleSafeReload() {
   window.addEventListener('focusout', onBlur, true);
 }
 
-function buildMediaHeaders(contentType = '') {
-  const headers = {};
-  if (contentType) headers['Content-Type'] = contentType;
-  if (state.mode === 'synckey' && state.syncKey) {
-    headers['X-Sync-Key'] = state.syncKey;
-  }
-  return headers;
-}
-
 async function syncLocalMediaToR2(snapshot) {
   const usesLocalMedia = snapshot?.preferences?.wallpaperUrl === '__local_video__';
   try {
@@ -106,7 +91,7 @@ async function syncLocalMediaToR2(snapshot) {
       const res = await fetch('/api/r2-sync?type=media', {
         method: 'PUT',
         credentials: 'same-origin',
-        headers: buildMediaHeaders(blob.type || 'application/octet-stream'),
+        headers: { 'Content-Type': blob.type || 'application/octet-stream' },
         body: blob,
       });
       if (res.ok) lastUploadedMediaSize = blob.size;
@@ -115,7 +100,6 @@ async function syncLocalMediaToR2(snapshot) {
       await fetch('/api/r2-sync?type=media', {
         method: 'DELETE',
         credentials: 'same-origin',
-        headers: buildMediaHeaders(),
       }).catch(() => {});
     }
   } catch { /* 媒体同步失败不影响主配置实时同步 */ }
@@ -127,7 +111,6 @@ async function pullLocalMediaFromR2(snapshot) {
       const res = await fetch('/api/r2-sync?type=media', {
         method: 'GET',
         credentials: 'same-origin',
-        headers: buildMediaHeaders(),
       });
       if (res.ok) {
         const blob = await res.blob();
@@ -143,7 +126,7 @@ async function pullLocalMediaFromR2(snapshot) {
 }
 
 async function pushNow() {
-  if (applyingRemote || !state.mode) return;
+  if (applyingRemote || !isRealtimeEligible()) return;
   if (!navigator.onLine) {
     setStatus('offline');
     return;
@@ -158,19 +141,18 @@ async function pushNow() {
       return;
     }
 
-    // WebSocket 尚未就绪时降级走同源 HTTP PUT
-    const headers = buildMediaHeaders('application/json');
-    headers['X-Client-Id'] = CLIENT_ID;
     const res = await fetch('/api/realtime-sync', {
       method: 'PUT',
       credentials: 'same-origin',
-      headers,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Client-Id': CLIENT_ID,
+      },
       body: JSON.stringify(snapshot),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     saveRtMeta(data.rev, data.updatedAt);
-    saveSyncConfig({ lastSyncAt: data.updatedAt, lastAction: 'push' });
     setStatus('synced', { lastSyncAt: data.updatedAt, error: '' });
   } catch (err) {
     setStatus('offline', { error: err?.message || '同步失败' });
@@ -178,7 +160,7 @@ async function pushNow() {
 }
 
 function scheduleAutoPush() {
-  if (applyingRemote || !state.mode) return;
+  if (applyingRemote || !hasHandshaked || !isRealtimeEligible()) return;
   clearTimeout(pushDebounceTimer);
   pushDebounceTimer = window.setTimeout(() => { void pushNow(); }, 1500);
 }
@@ -194,7 +176,7 @@ async function handleRemoteSnapshot(msg) {
     await applyFullSnapshot(msg.snapshot);
     await pullLocalMediaFromR2(msg.snapshot);
     saveRtMeta(incomingRev, msg.updatedAt || new Date().toISOString());
-    saveSyncConfig({ lastSyncAt: state.lastSyncAt, lastAction: 'pull' });
+    hasHandshaked = true;
     setStatus('synced', { lastSyncAt: state.lastSyncAt, error: '' });
     scheduleSafeReload();
   } catch (err) {
@@ -217,32 +199,28 @@ function closeSocket() {
 }
 
 function scheduleReconnect() {
-  if (!state.mode || !navigator.onLine) {
-    setStatus(state.mode ? 'offline' : 'idle');
+  if (!isRealtimeEligible() || !navigator.onLine) {
+    setStatus(isRealtimeEligible() ? 'offline' : 'idle');
     return;
   }
   clearTimeout(reconnectTimer);
-  reconnectTimer = window.setTimeout(() => { void connectSocket(); }, reconnectDelay);
+  reconnectTimer = window.setTimeout(() => { connectSocket(); }, reconnectDelay);
   reconnectDelay = Math.min(30000, reconnectDelay * 2);
 }
 
 function connectSocket() {
-  if (!state.mode || typeof location === 'undefined' || location.protocol !== 'https:') return;
+  if (!isRealtimeEligible()) { setStatus('idle'); return; }
   if (!navigator.onLine) { setStatus('offline'); return; }
   closeSocket();
   setStatus('connecting');
 
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const params = new URLSearchParams({
     clientId: CLIENT_ID,
     rev: String(state.rev || 0),
   });
-  if (state.mode === 'synckey' && state.syncKey) {
-    params.set('key', state.syncKey);
-  }
 
   try {
-    const socket = new WebSocket(`${proto}//${location.host}/api/realtime-sync?${params.toString()}`);
+    const socket = new WebSocket(`wss://${location.host}/api/realtime-sync?${params.toString()}`);
     ws = socket;
 
     socket.onopen = () => {
@@ -262,15 +240,15 @@ function connectSocket() {
           if (msg.hasData && Number(msg.rev) > state.rev) {
             socket.send(JSON.stringify({ type: 'pull' }));
           } else if (!msg.hasData) {
-            // 新账号首次绑定：自动把本机当前配置初始化到云端
+            hasHandshaked = true;
             void pushNow();
           } else {
+            hasHandshaked = true;
             saveRtMeta(msg.rev, msg.updatedAt || state.lastSyncAt);
             setStatus('synced', { lastSyncAt: state.lastSyncAt, error: '' });
           }
         } else if (msg.type === 'ack') {
           saveRtMeta(msg.rev, msg.updatedAt || new Date().toISOString());
-          saveSyncConfig({ lastSyncAt: state.lastSyncAt, lastAction: 'push' });
           setStatus('synced', { lastSyncAt: state.lastSyncAt, error: '' });
         } else if (msg.type === 'snapshot') {
           void handleRemoteSnapshot(msg);
@@ -295,9 +273,14 @@ function connectSocket() {
   }
 }
 
-export async function refreshRealtimeSyncIdentity() {
-  if (typeof location === 'undefined' || location.protocol !== 'https:') {
-    state.mode = '';
+export async function initRealtimeSync() {
+  if (initialized) return;
+  initialized = true;
+
+  chrome?.storage?.sync?.onChanged?.addListener?.(() => scheduleAutoPush());
+  chrome?.storage?.local?.onChanged?.addListener?.(() => scheduleAutoPush());
+
+  if (!isRealtimeEligible()) {
     setStatus('idle');
     return;
   }
@@ -306,59 +289,20 @@ export async function refreshRealtimeSyncIdentity() {
   state.rev = meta.rev;
   state.lastSyncAt = meta.lastSyncAt;
 
-  const session = await getAuthSession();
-  const cfg = loadSyncConfig();
-  if (session.loggedIn && session.email) {
-    state.mode = 'email';
-    state.email = session.email;
-    state.syncKey = '';
-    connectSocket();
-    return;
-  }
-
-  if (cfg.cfSyncKey && cfg.cfSyncKey.length >= 8) {
-    state.mode = 'synckey';
-    state.email = '';
-    state.syncKey = cfg.cfSyncKey;
-    connectSocket();
-    return;
-  }
-
-  state.mode = '';
-  state.email = '';
-  state.syncKey = '';
-  closeSocket();
-  setStatus('idle');
-}
-
-export async function initRealtimeSync() {
-  if (initialized) return;
-  initialized = true;
-
-  chrome?.storage?.sync?.onChanged?.addListener?.(() => scheduleAutoPush());
-  chrome?.storage?.local?.onChanged?.addListener?.(() => scheduleAutoPush());
-
-  bus.addEventListener('sync:identity-changed', () => {
-    saveRtMeta(0, '');
-    void refreshRealtimeSyncIdentity();
-  });
-
   window.addEventListener('online', () => {
-    if (state.mode) {
-      reconnectDelay = 2000;
-      connectSocket();
-    }
+    reconnectDelay = 2000;
+    connectSocket();
   });
   window.addEventListener('offline', () => {
     closeSocket();
-    if (state.mode) setStatus('offline');
+    setStatus('offline');
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state.mode && (!ws || ws.readyState !== WebSocket.OPEN)) {
+    if (document.visibilityState === 'visible' && (!ws || ws.readyState !== WebSocket.OPEN)) {
       reconnectDelay = 2000;
       connectSocket();
     }
   });
 
-  await refreshRealtimeSyncIdentity();
+  connectSocket();
 }
