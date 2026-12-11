@@ -456,9 +456,11 @@ function openTileContextMenu(e, item, groupIdx) {
   appendMoveToSubmenu(menu, item, groupIdx, flipLeft);
   appendMenuSep(menu);
   appendMenuBtn(menu, '删除', async () => {
+    const delKey = item.customIcon ? getCustomIconCacheKey(item.customIcon) : getOriginCacheKey(item.url);
     group.items = group.items.filter((x) => x.id !== item.id);
     await persistGroups();
     renderSlides();
+    if (delKey) scheduleOrphanCleanup(delKey, isCacheKeyUsedInGroups, 5000);
   }, true);
 }
 async function moveGroupOrder(fromIdx, toIdx) {

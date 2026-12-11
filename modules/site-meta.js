@@ -254,14 +254,15 @@ export function fallbackTitleFromUrl(rawUrl) {
     return text;
   }
 }
-async function fetchWithLimit(url, { timeoutMs = REQUEST_TIMEOUT_MS, maxBytes = MAX_DOC_BYTES, headers = {} } = {}) {
-  if (!isAllowedHttpUrl(url, true)) throw new Error('Disallowed URL protocol');
+let edgeProxyEnabled = typeof location !== 'undefined' && location.protocol === 'https:';
+
+async function fetchRawWithLimit(fetchUrl, { timeoutMs, maxBytes, headers, credentials = 'omit' }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    const res = await fetch(fetchUrl, {
       method: 'GET',
-      credentials: 'omit',
+      credentials,
       headers,
       signal: controller.signal,
     });
@@ -296,6 +297,22 @@ async function fetchWithLimit(url, { timeoutMs = REQUEST_TIMEOUT_MS, maxBytes = 
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function fetchWithLimit(url, { timeoutMs = REQUEST_TIMEOUT_MS, maxBytes = MAX_DOC_BYTES, headers = {} } = {}) {
+  if (!isAllowedHttpUrl(url, true)) throw new Error('Disallowed URL protocol');
+  const isRemoteHttp = /^https?:\/\//i.test(url) && !url.startsWith(location.origin);
+  if (edgeProxyEnabled && isRemoteHttp) {
+    const mode = maxBytes > MAX_DOC_BYTES ? 'img' : 'doc';
+    const proxyUrl = `/api/icon-proxy?mode=${mode}&url=${encodeURIComponent(url)}`;
+    try {
+      return await fetchRawWithLimit(proxyUrl, { timeoutMs, maxBytes, headers: {}, credentials: 'same-origin' });
+    } catch (err) {
+      if (String(err?.message || '').includes('HTTP 404')) edgeProxyEnabled = false;
+      // 边缘代理未命中或不可用时平滑降级为浏览器直连
+    }
+  }
+  return fetchRawWithLimit(url, { timeoutMs, maxBytes, headers, credentials: 'omit' });
 }
 export function sanitizeHtmlHead(rawHtml) {
   const str = String(rawHtml || '');
