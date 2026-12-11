@@ -35,10 +35,18 @@ function fromBase64Url(str) {
   return out;
 }
 
+export function hasAuthSecret(env) {
+  const secret = (typeof env?.AUTH_SECRET === 'string' && env.AUTH_SECRET.trim())
+    || (typeof env?.SYNC_SALT === 'string' && env.SYNC_SALT.trim());
+  return Boolean(secret && secret.length >= 16);
+}
+
 async function getHmacKey(env) {
   const secret = (typeof env?.AUTH_SECRET === 'string' && env.AUTH_SECRET.trim())
-    || (typeof env?.SYNC_SALT === 'string' && env.SYNC_SALT.trim())
-    || '37nav-default-auth-secret-v1';
+    || (typeof env?.SYNC_SALT === 'string' && env.SYNC_SALT.trim());
+  if (!secret || secret.length < 16) {
+    throw new Error('AUTH_SECRET is not configured');
+  }
   return crypto.subtle.importKey(
     'raw',
     enc.encode(secret),
@@ -76,6 +84,7 @@ function readCookie(request, name) {
 
 export async function verifySessionCookie(request, env) {
   try {
+    if (!hasAuthSecret(env)) return null;
     const token = readCookie(request, SESSION_COOKIE_NAME);
     if (!token) return null;
     const dot = token.indexOf('.');

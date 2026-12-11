@@ -39,15 +39,17 @@
 
 本项目为 **100% 纯静态原生 ES Modules + CSS**，无需 Node.js 编译打包：
 
-### 1. Cloudflare Pages + KV 云同步（推荐）
+### 1. Cloudflare Pages + 邮箱免密登录 & R2 云同步（推荐）
 1. 将本仓库推送至 GitHub；
 2. 在 Cloudflare Dashboard 选择 **Workers & Pages → 创建 → Pages → 连接到 Git**，选择你的仓库；
-3. 构建命令留空，构建输出目录填写 `.`（根目录），保存部署（`_headers` 与 `functions/api/sync.js` 会自动生效）；
-4. **开启跨设备 KV / R2 云同步**（30 秒完成）：
-   - **Cloudflare R2（推荐，支持同步本地上传的图片/视频壁纸，最大 50MB）**：创建 R2 存储桶 `37nav-sync`，在 Pages 项目 **设置 → 绑定 → R2 存储桶** 添加变量名 **`NAV_SYNC_R2`**；
-   - **Cloudflare KV（轻量配置同步）**：创建 KV 命名空间 `37nav-sync`，在 Pages 项目 **设置 → 绑定 → KV 命名空间** 添加变量名 **`NAV_SYNC_KV`**；
-   - （可选）在环境变量中添加 `SYNC_SALT` 作为自定义哈希盐值；
-   - 重新部署后即可在「**偏好设置 → 关于 → 跨设备私有云同步**」中自由切换 **CF R2 / CF KV / GitHub Gist** 三种同步方式。
+3. 构建命令留空，构建输出目录填写 `.`（根目录），保存部署（`_headers`、`functions/api/auth.js` 与 `functions/api/r2-sync.js` 会自动生效）；
+4. **开启跨设备云同步与邮箱免密登录**：
+   - **Cloudflare R2（支持同步本地上传的图片/视频壁纸，最大 50MB）**：创建 R2 存储桶 `37nav-sync`，在 Pages 项目 **设置 → 绑定 → R2 存储桶** 添加变量名 **`NAV_SYNC_R2`**；
+   - **邮箱 6 位验证码免密登录**：
+     - 创建 KV 命名空间并绑定为 **`NAV_SYNC_KV`**（用于验证码与频率限制）；
+     - 部署绑定了 `send_email` 的发信 Worker 并在 Pages 绑定 Service Binding **`MAILER`**；
+     - 在环境变量中配置 **`AUTH_SECRET`**（至少 16 位随机密钥）与 **`MAIL_FROM`**（如 `noreply@yourdomain.com`）；
+   - 重新部署后即可在「**偏好设置 → 关于 → 跨设备私有云同步**」中使用 **CF R2（邮箱免密 / 同步码）** 或 **GitHub Gist** 同步数据。
 
 ### 2. Cloudflare Workers Static Assets
 项目根目录已包含 [wrangler.jsonc](./wrangler.jsonc)，安装 Wrangler 后执行：

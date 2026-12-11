@@ -144,7 +144,12 @@ export async function onRequestPut({ request, env }) {
       return jsonRes({ ok: false, error: '备份 JSON 超过 10MB 上限' }, 413, env);
     }
 
-    const snapshot = JSON.parse(rawText);
+    let snapshot;
+    try {
+      snapshot = JSON.parse(rawText);
+    } catch {
+      return jsonRes({ ok: false, error: '请求体不是有效的 JSON 格式' }, 400, env);
+    }
     if (!snapshot?._meta || (snapshot._meta.app !== '37°NAV' && snapshot._meta.app !== 'Acrylic')) {
       return jsonRes({ ok: false, error: '无效的 37°NAV 备份数据结构' }, 400, env);
     }

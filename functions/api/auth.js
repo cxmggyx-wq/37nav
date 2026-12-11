@@ -1,22 +1,25 @@
 // 37°NAV — 邮箱 6 位验证码免密登录接口 (/api/auth)
-// 优先使用 Cloudflare Email Service 原生绑定（Service Binding: MAILER → 37nav-mailer），向下兼容 Resend
+// 使用 Cloudflare Email Service 原生绑定（Service Binding: MAILER → 37nav-mailer）
 // 依赖 Cloudflare Pages 绑定：
 // - KV 命名空间：NAV_SYNC_KV（存储短期验证码与频率限制）
 // - Service Binding：MAILER（指向绑定了 send_email 的 37nav-mailer Worker）
-// - 环境变量：MAIL_FROM（默认 noreply@ssqd.net）、AUTH_SECRET
+// - 环境变量：MAIL_FROM（默认 noreply@ssqd.net）、AUTH_SECRET（至少 16 位）
 
 import {
   normalizeEmail,
   sha256Hex,
+  hasAuthSecret,
   createSessionToken,
   verifySessionCookie,
   buildSessionCookieHeader,
   buildClearCookieHeader,
 } from '../_shared/auth.js';
 
-const OTP_TTL_SECONDS = 600;     // 验证码 10 分钟有效
-const SEND_COOLDOWN_SECONDS = 60; // 同邮箱 60 秒发送间隔
-const MAX_VERIFY_ATTEMPTS = 5;    // 最多输错 5 次
+const OTP_TTL_SECONDS = 600;       // 验证码 10 分钟有效
+const SEND_COOLDOWN_SECONDS = 60;  // 同邮箱 60 秒发送间隔
+const IP_WINDOW_SECONDS = 600;     // 同 IP 10 分钟滑动窗口
+const IP_MAX_SENDS = 10;           // 同 IP 10 分钟最多发 10 次
+const MAX_VERIFY_ATTEMPTS = 5;     // 最多输错 5 次
 
 function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -51,8 +54,8 @@ export async function onRequestGet({ request, env }) {
     ok: true,
     loggedIn: Boolean(session),
     email: session?.email || '',
-    mailConfigured: Boolean(env?.MAILER || env?.RESEND_API_KEY),
-    mailProvider: env?.MAILER ? 'cloudflare' : (env?.RESEND_API_KEY ? 'resend' : 'none'),
+    mailConfigured: Boolean(env?.MAILER),
+    mailProvider: env?.MAILER ? 'cloudflare' : 'none',
   });
 }
 
@@ -73,6 +76,9 @@ export async function onRequestPost({ request, env }) {
   if (!env?.NAV_SYNC_KV) {
     return jsonRes({ ok: false, error: '服务端未绑定 NAV_SYNC_KV，无法使用邮箱验证' }, 503);
   }
+  if (!hasAuthSecret(env)) {
+    return jsonRes({ ok: false, error: '服务端未配置 AUTH_SECRET（至少 16 位），暂不可用' }, 503);
+  }
 
   const email = normalizeEmail(body?.email);
   if (!email) {
@@ -84,13 +90,11 @@ export async function onRequestPost({ request, env }) {
   const rlKey = `otp_rl:${emailHash}`;
 
   if (action === 'send') {
-    const useCfMailer = Boolean(env?.MAILER);
-    const apiKey = typeof env?.RESEND_API_KEY === 'string' ? env.RESEND_API_KEY.trim() : '';
-    if (!useCfMailer && !apiKey) {
+    if (!env?.MAILER) {
       return jsonRes(
         {
           ok: false,
-          error: '尚未配置发信服务：请绑定 Cloudflare Email Service（MAILER）或配置 RESEND_API_KEY',
+          error: '尚未配置发信服务：请在 Cloudflare Pages 绑定 Service Binding（MAILER）',
         },
         503
       );
@@ -101,6 +105,18 @@ export async function onRequestPost({ request, env }) {
       return jsonRes({ ok: false, error: '发送过于频繁，请 60 秒后再试' }, 429);
     }
 
+    const clientIp = (request.headers.get('CF-Connecting-IP') || '').trim();
+    let ipRlKey = '';
+    let ipCount = 0;
+    if (clientIp) {
+      const ipHash = await sha256Hex(`otp-ip:${clientIp}`);
+      ipRlKey = `otp_ip_rl:${ipHash}`;
+      ipCount = Number(await env.NAV_SYNC_KV.get(ipRlKey) || 0);
+      if (ipCount >= IP_MAX_SENDS) {
+        return jsonRes({ ok: false, error: '当前网络发送验证码过于频繁，请 10 分钟后再试' }, 429);
+      }
+    }
+
     const code = generateSixDigitCode();
     const codeHash = await sha256Hex(`otp-code:${email}:${code}`);
     const subject = `[37°NAV] 你的登录验证码：${code}`;
@@ -108,58 +124,44 @@ export async function onRequestPost({ request, env }) {
     const text = `你的 37°NAV 登录验证码是：${code}（10 分钟内有效）。如非本人操作请忽略。`;
 
     try {
-      if (useCfMailer) {
-        const fromEmail = (typeof env?.MAIL_FROM === 'string' && env.MAIL_FROM.trim()) || 'noreply@ssqd.net';
-        const cfRes = await env.MAILER.fetch('https://mailer.internal/send', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            from: { email: fromEmail, name: '37°NAV' },
-            to: email,
-            subject,
-            html,
-            text,
-          }),
-        });
-        const cfData = await cfRes.json().catch(() => ({}));
-        if (!cfRes.ok || cfData?.ok === false) {
-          const msg = String(cfData?.error || '');
-          if (/verif|destination|not allowed|recipient/i.test(msg)) {
-            return jsonRes(
-              {
-                ok: false,
-                error: '该邮箱尚未在 Cloudflare 验证：请先到收件箱点击 Cloudflare 发送的验证确认邮件，完成后再点「发验证码」',
-              },
-              403
-            );
-          }
-          return jsonRes({ ok: false, error: `Cloudflare 邮件发送失败：${msg || `HTTP ${cfRes.status}`}` }, 502);
+      const fromEmail = (typeof env?.MAIL_FROM === 'string' && env.MAIL_FROM.trim()) || 'noreply@ssqd.net';
+      const cfRes = await env.MAILER.fetch('https://mailer.internal/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: { email: fromEmail, name: '37°NAV' },
+          to: email,
+          subject,
+          html,
+          text,
+        }),
+      });
+      const cfData = await cfRes.json().catch(() => ({}));
+      if (!cfRes.ok || cfData?.ok === false) {
+        const msg = String(cfData?.error || '');
+        if (/verif|destination|not allowed|recipient/i.test(msg)) {
+          return jsonRes(
+            {
+              ok: false,
+              error: '该邮箱尚未在 Cloudflare 验证：请先到收件箱点击 Cloudflare 发送的验证确认邮件，完成后再点「发验证码」',
+            },
+            403
+          );
         }
-      } else {
-        const fromAddr = (typeof env?.MAIL_FROM === 'string' && env.MAIL_FROM.trim())
-          || '37°NAV <onboarding@resend.dev>';
-        const mailRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ from: fromAddr, to: [email], subject, html, text }),
-        });
-
-        if (!mailRes.ok) {
-          const errData = await mailRes.json().catch(() => ({}));
-          const msg = String(errData?.message || '');
-          return jsonRes({ ok: false, error: `邮件发送失败：${msg || `HTTP ${mailRes.status}`}` }, 502);
-        }
+        return jsonRes({ ok: false, error: `Cloudflare 邮件发送失败：${msg || `HTTP ${cfRes.status}`}` }, 502);
       }
 
-      await Promise.all([
-        env.NAV_SYNC_KV.put(otpKey, JSON.stringify({ codeHash, attempts: 0 }), {
+      const expiresAt = Date.now() + OTP_TTL_SECONDS * 1000;
+      const writes = [
+        env.NAV_SYNC_KV.put(otpKey, JSON.stringify({ codeHash, attempts: 0, expiresAt }), {
           expirationTtl: OTP_TTL_SECONDS,
         }),
         env.NAV_SYNC_KV.put(rlKey, '1', { expirationTtl: SEND_COOLDOWN_SECONDS }),
-      ]);
+      ];
+      if (ipRlKey) {
+        writes.push(env.NAV_SYNC_KV.put(ipRlKey, String(ipCount + 1), { expirationTtl: IP_WINDOW_SECONDS }));
+      }
+      await Promise.all(writes);
 
       return jsonRes({ ok: true, cooldown: SEND_COOLDOWN_SECONDS });
     } catch (err) {
@@ -187,6 +189,11 @@ export async function onRequestPost({ request, env }) {
       return jsonRes({ ok: false, error: '验证码状态异常，请重新发送' }, 400);
     }
 
+    if (typeof record.expiresAt === 'number' && Date.now() > record.expiresAt) {
+      await env.NAV_SYNC_KV.delete(otpKey);
+      return jsonRes({ ok: false, error: '验证码已过期，请重新发送' }, 400);
+    }
+
     if ((record.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
       await env.NAV_SYNC_KV.delete(otpKey);
       return jsonRes({ ok: false, error: '验证码错误次数过多，请重新获取' }, 429);
@@ -199,10 +206,13 @@ export async function onRequestPost({ request, env }) {
         await env.NAV_SYNC_KV.delete(otpKey);
         return jsonRes({ ok: false, error: '验证码错误次数过多，请重新获取' }, 429);
       }
+      const remainingTtl = typeof record.expiresAt === 'number'
+        ? Math.max(60, Math.ceil((record.expiresAt - Date.now()) / 1000))
+        : OTP_TTL_SECONDS;
       await env.NAV_SYNC_KV.put(
         otpKey,
-        JSON.stringify({ codeHash: record.codeHash, attempts: nextAttempts }),
-        { expirationTtl: OTP_TTL_SECONDS }
+        JSON.stringify({ codeHash: record.codeHash, attempts: nextAttempts, expiresAt: record.expiresAt }),
+        { expirationTtl: remainingTtl }
       );
       return jsonRes({ ok: false, error: `验证码错误（还可尝试 ${MAX_VERIFY_ATTEMPTS - nextAttempts} 次）` }, 400);
     }
