@@ -432,6 +432,7 @@ function openTileContextMenu(e, item, groupIdx) {
   appendMenuSep(menu);
   if (item.type === 'folder') {
     const count = item.items?.length || 0;
+    appendMenuBtn(menu, '重命名', () => openFolderDialog(item, groupIdx, { focusTitle: true }));
     appendMenuBtn(menu, `打开全部 (${count})`, () => {
       (item.items || []).forEach((c) => window.open(c.url, '_blank', 'noopener'));
     });
@@ -535,20 +536,59 @@ async function createEmptyFolder(groupIdx) {
   group.items.push(folder);
   await persistGroups();
   renderSlides();
-  openFolderDialog(folder, groupIdx);
+  openFolderDialog(folder, groupIdx, { focusTitle: true });
 }
+let folderTitleCommitFn = null;
 function closeFolderDialog() {
+  folderTitleCommitFn?.();
+  folderTitleCommitFn = null;
   folderDialogEl?.remove();
   folderDialogEl = null;
 }
-function openFolderDialog(folder, groupIdx) {
+function openFolderDialog(folder, groupIdx, { focusTitle = false } = {}) {
   closeFolderDialog();
   const group = groups[groupIdx];
+  let titleSaveTimer = 0;
+  let lastSavedTitle = folder.title || '文件夹';
+  const commitTitle = async ({ announce = false } = {}) => {
+    clearTimeout(titleSaveTimer);
+    titleSaveTimer = 0;
+    const nextTitle = titleInput.value.trim() || '文件夹';
+    if (nextTitle === lastSavedTitle) return;
+    lastSavedTitle = nextTitle;
+    folder.title = nextTitle;
+    await persistGroups();
+    renderSlides();
+    if (announce) toast.success(`文件夹已重命名为「${nextTitle}」`);
+  };
   const titleInput = el('input', {
-    type: 'text', class: 'atom-folder-dialog-title', value: folder.title || '文件夹',
-    onChange: async () => { folder.title = titleInput.value.trim() || '文件夹'; await persistGroups(); renderSlides(); },
+    type: 'text',
+    class: 'atom-folder-dialog-title',
+    value: folder.title || '文件夹',
+    maxLength: 32,
+    placeholder: '点击输入文件夹名称',
+    'aria-label': '编辑文件夹名称',
+    onClick: (e) => e.stopPropagation(),
+    onInput: () => {
+      clearTimeout(titleSaveTimer);
+      titleSaveTimer = window.setTimeout(() => { void commitTitle(); }, 260);
+    },
+    onChange: () => { void commitTitle(); },
+    onBlur: () => { void commitTitle(); },
+    onKeydown: (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        void commitTitle({ announce: true });
+        titleInput.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeFolderDialog();
+      }
+    },
   });
-  const grid = el('div', { class: 'atom-folder-dialog-grid' },
+  folderTitleCommitFn = () => { void commitTitle(); };
+  const grid = el('div', { class: 'atom-folder-dialog-grid', onClick: (e) => e.stopPropagation() },
     ...(folder.items || []).map((child) => {
       const iconWrap = el('div', { class: 'atom-folder-dialog-icon' });
       renderLinkVisual(iconWrap, child);
@@ -576,6 +616,12 @@ function openFolderDialog(folder, groupIdx) {
   const backdrop = el('div', { class: 'atom-folder-dialog-backdrop', onClick: (e) => { if (e.target === backdrop) closeFolderDialog(); } }, titleInput, grid);
   document.body.appendChild(backdrop);
   folderDialogEl = backdrop;
+  if (focusTitle) {
+    requestAnimationFrame(() => {
+      titleInput.focus();
+      titleInput.select();
+    });
+  }
 }
 function openItemDrawer({ groupIdx = activeGroupIndex, editingItem = null, targetFolder = null } = {}) {
   const isEdit = Boolean(editingItem);
@@ -815,6 +861,7 @@ function renderSlides() {
       tile.addEventListener('dragend', () => {
         dragItem = null;
         tile.classList.remove('is-dragging');
+        canvas.querySelectorAll('.is-folder-drop-target').forEach((n) => n.classList.remove('is-folder-drop-target'));
         ghostEl?.remove();
         ghostEl = null;
       });
@@ -823,6 +870,34 @@ function renderSlides() {
       surface.className = 'atom-tile-surface';
       if (item.type === 'folder') {
         surface.classList.add('atom-folder-surface');
+        tile.addEventListener('dragover', (e) => {
+          if (!dragItem || dragItem.type !== 'link' || dragItem.id === item.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          ghostEl?.remove();
+          ghostEl = null;
+          tile.classList.add('is-folder-drop-target');
+        });
+        tile.addEventListener('dragleave', (e) => {
+          if (!tile.contains(e.relatedTarget)) tile.classList.remove('is-folder-drop-target');
+        });
+        tile.addEventListener('drop', async (e) => {
+          if (!dragItem || dragItem.type !== 'link' || dragItem.id === item.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          tile.classList.remove('is-folder-drop-target');
+          ghostEl?.remove();
+          ghostEl = null;
+          const moving = dragItem;
+          dragItem = null;
+          group.items = group.items.filter((x) => x.id !== moving.id);
+          const { col, row, w, h, ...linkPayload } = moving;
+          item.items = [...(item.items || []), { ...linkPayload, type: 'link' }];
+          await persistGroups();
+          renderSlides();
+          toast.success(`已将「${moving.title}」移入「${item.title || '文件夹'}」`);
+        });
         const previewCount = (item.w === 1 && item.h === 1) ? 4 : 9;
         (item.items || []).slice(0, previewCount).forEach((child) => {
           const mini = document.createElement('div');
