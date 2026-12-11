@@ -98,10 +98,28 @@ export function downloadTextFile(filename, content) {
   URL.revokeObjectURL(url);
 }
 
+const UNSAFE_TAG_SELECTOR = 'script,iframe,object,embed,foreignobject,link,meta,base';
+
+function sanitizeFragment(root) {
+  root.querySelectorAll(UNSAFE_TAG_SELECTOR).forEach((el) => el.remove());
+  root.querySelectorAll('*').forEach((el) => {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      const val = String(attr.value || '').trim().toLowerCase();
+      if (name.startsWith('on')) {
+        el.removeAttribute(attr.name);
+      } else if ((name === 'href' || name === 'src' || name === 'xlink:href') && /^(javascript:|vbscript:|data:\s*text\/html)/i.test(val)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  });
+}
+
 export function safeInject(target, html) {
   if (!target) return;
   target.textContent = '';
   const tpl = document.createElement('template');
   tpl.innerHTML = String(html || '');
+  sanitizeFragment(tpl.content);
   target.appendChild(tpl.content.cloneNode(true));
 }

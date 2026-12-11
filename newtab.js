@@ -13,7 +13,7 @@ import { bus } from './modules/event-bus.js';
 import { UI_CONFIG } from './modules/ui-config.js';
 import { toast } from './modules/toast.js';
 
-const APP_REV = '20261211b';
+const APP_REV = '20261211c';
 let settingsOpen = false;
 let zenInitialized = false;
 let cmdInitialized = false;
@@ -62,11 +62,12 @@ async function boot() {
   // 立即点亮首屏，消除冷启动等待感
   document.body?.classList.add('acrylic-loaded');
 
-  // 第二阶段：待办、天气与每日一言异步非阻塞挂载
+  // 第二阶段：待办、天气、每日一言与后台全自动实时云同步异步非阻塞挂载
   void import('./modules/tasks.js').then(({ initTasks }) => initTasks()).catch(() => {});
   void import('./modules/weather.js').then(({ initWeather }) => initWeather()).catch(() => {});
   void import('./modules/quotes.js').then(({ initQuotes }) => initQuotes()).catch(() => {});
   void import('./modules/tooltip.js').then(({ initGlobalTooltip }) => initGlobalTooltip()).catch(() => {});
+  void import(`./modules/realtime-sync.js?v=${APP_REV}`).then(({ initRealtimeSync }) => initRealtimeSync()).catch(() => {});
 
   // 点击日期时懒加载日历弹窗模块（首次点击自动打开）
   DOM.date?.addEventListener('click', async () => {
@@ -152,6 +153,6 @@ if (document.readyState === 'loading') {
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
   }, { once: true });
 }

@@ -315,6 +315,21 @@ export function setDailyWallpaperEnabled(enabled) {
 }
 
 async function fetchBingDailyUrl() {
+  if (typeof location !== 'undefined' && location.protocol === 'https:') {
+    const edgeCtrl = new AbortController();
+    const edgeTimer = window.setTimeout(() => edgeCtrl.abort(), 3500);
+    try {
+      const r = await fetch('/api/daily-wallpaper', { credentials: 'same-origin', signal: edgeCtrl.signal });
+      const ct = r.headers.get('content-type') || '';
+      if (r.ok && ct.includes('application/json')) {
+        const d = await r.json();
+        const picked = d?.proxyUrl || d?.url;
+        if (typeof picked === 'string' && /^https?:\/\//i.test(picked)) return picked;
+      }
+    } catch { /* fallback below */ } finally {
+      clearTimeout(edgeTimer);
+    }
+  }
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), 3500);
   try {
