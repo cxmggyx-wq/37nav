@@ -395,7 +395,7 @@ function renderCalendar() {
     toast.success('已添加日程');
     renderCalendar();
   };
-  schedInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') addScheduleItem(); });
+  schedInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') addScheduleItem(); });
   const detailCol = el('aside', { class: 'rb-cal-detail' },
     el('div', { class: 'rb-cal-hero-row' },
       el('div', { class: 'rb-cal-detail-big', text: String(selectedDate.getDate()) }),

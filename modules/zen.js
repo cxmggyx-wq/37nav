@@ -406,6 +406,7 @@ export function initZenMode() {
       saveZenPrefs(prefs);
     });
     goalInput.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Enter') goalInput.blur();
       e.stopPropagation();
     });

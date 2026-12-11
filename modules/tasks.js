@@ -162,6 +162,7 @@ function renderList() {
       };
       editInput.addEventListener('keydown', (e) => {
         e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter') { e.preventDefault(); commit(); }
         else if (e.key === 'Escape') { editingId = null; renderAll(); }
       });
@@ -294,6 +295,7 @@ function buildPanel() {
     maxLength: 140,
   });
   inputEl.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') { e.preventDefault(); addTask(); }
   });
 
